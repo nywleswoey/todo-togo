@@ -3,12 +3,6 @@
  * the tap; the private key stays on the server.
  */
 
-/** Chrome reports this. The DOM types omit it, so a missing value stays null. */
-function reportedMaxActions(): number | null {
-  const notification = Notification as unknown as { maxActions?: unknown };
-  return typeof notification.maxActions === "number" ? notification.maxActions : null;
-}
-
 function urlBase64ToUint8Array(value: string): Uint8Array {
   const padded = value + "=".repeat((4 - (value.length % 4)) % 4);
   const base64 = padded.replace(/-/g, "+").replace(/_/g, "/");
@@ -47,10 +41,7 @@ export async function turnOnReminders(): Promise<RemindersResult> {
   const saved = await fetch("/api/push/subscriptions", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      ...json,
-      maxActions: reportedMaxActions(),
-    }),
+    body: JSON.stringify(json),
   });
   if (!saved.ok) return "unconfigured";
   return "on";

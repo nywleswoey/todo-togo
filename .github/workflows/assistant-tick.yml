@@ -28,5 +28,9 @@ jobs:
             echo "ASSISTANT_APP_URL and ASSISTANT_CRON_SECRET are not set, so this run does not call the app."
             exit 0
           fi
-          curl --fail-with-body -sS -X POST "${APP_URL%/}/api/assistant/tick" \
-            -H "Authorization: Bearer ${CRON_SECRET}"
+          code=$(curl -sS -o /dev/null -w "%{http_code}" -X POST "${APP_URL%/}/api/assistant/tick" \
+            -H "Authorization: Bearer ${CRON_SECRET}")
+          echo "tick HTTP ${code}"
+          if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then
+            exit 1
+          fi

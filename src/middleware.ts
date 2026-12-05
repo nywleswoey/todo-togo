@@ -4,9 +4,10 @@ import { captureEdgeException } from "@/lib/posthog-edge";
 
 /**
  * Gate every app route behind the PIN session. The matcher already excludes the
- * login page, the auth endpoint, and static assets. The sync job and the
- * /ingest analytics proxy are exempted below. Everything else needs a valid
- * session cookie: API paths get a 401; page paths redirect to /login.
+ * login page, the auth endpoint, and static assets. The sync job, the assistant
+ * tick (which checks its own bearer) and the /ingest analytics proxy are
+ * exempted below. Everything else needs a valid session cookie: API paths get a
+ * 401; page paths redirect to /login.
  *
  * Middleware runs on Edge, out of `onRequestError`'s reach (that hook only
  * reports from Node — see `src/instrumentation.ts`), so this reports its own

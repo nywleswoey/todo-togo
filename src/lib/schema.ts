@@ -114,10 +114,11 @@ ALTER TABLE suggestions DROP CONSTRAINT IF EXISTS suggestions_kind_check;
 ALTER TABLE suggestions ADD CONSTRAINT suggestions_kind_check
   CHECK (kind IN ('complete', 'delete'));
 
+-- A declined proposal stays, so the next morning pass does not raise it again.
+ALTER TABLE suggestions ADD COLUMN IF NOT EXISTS declined boolean NOT NULL DEFAULT false;
+
 -- Chrome's PushSubscription JSON: endpoint plus the two keys. expiration_ms
 -- is the Push API epoch, or null when the browser omits it.
--- max_actions is Notification.maxActions reported at subscribe time. Null means
--- the phone did not say, so a nudge still offers Done and Snooze.
 CREATE TABLE IF NOT EXISTS push_subscriptions (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   endpoint       text NOT NULL UNIQUE,
@@ -145,11 +146,6 @@ CREATE TABLE IF NOT EXISTS sync_state (
   id         smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   last_error text
 );
-
-ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS max_actions integer;
-ALTER TABLE push_subscriptions DROP CONSTRAINT IF EXISTS push_subscriptions_max_actions_check;
-ALTER TABLE push_subscriptions ADD CONSTRAINT push_subscriptions_max_actions_check
-  CHECK (max_actions IS NULL OR max_actions >= 0);
 
 -- One row per sent brief, nudge or check-in. A second tick in the same window
 -- inserts nothing and sends nothing, so the 15-minute job is safe to run again.

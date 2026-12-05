@@ -1,28 +1,35 @@
 import "server-only";
 import type { PlanPatch } from "./assistant-plan";
 import type { Queryable } from "./db";
+import { setPriority, setStatus, updateTodo } from "./todos";
 import type { AssistantDeliveryKind, Todo } from "./types";
 
 export async function applyPatches(db: Queryable, patches: PlanPatch[]): Promise<void> {
   for (const patch of patches) {
-    const sets: string[] = [];
-    const params: unknown[] = [];
-    const add = (column: string, value: unknown) => {
-      params.push(value);
-      sets.push(`${column} = $${params.length}`);
-    };
-    if (patch.status) add("status", patch.status);
-    if (patch.priority) add("priority", patch.priority);
-    if (patch.dueDate !== undefined) add("due_date", patch.dueDate);
-    if (patch.timeOfDay !== undefined) add("time_of_day", patch.timeOfDay);
-    if (patch.snoozedUntil !== undefined) add("snoozed_until", patch.snoozedUntil);
-    if (sets.length === 0) continue;
-    params.push(patch.id);
-    await db.query(
-      `UPDATE todos SET ${sets.join(", ")}, updated_at = now() WHERE id = $${params.length}`,
-      params,
-    );
+    if (patch.status) await setStatus(db, patch.id, patch.status);
+    if (patch.priority) await setPriority(db, patch.id, patch.priority);
+    const fields: {
+      dueDate?: string | null;
+      timeOfDay?: string | null;
+      snoozedUntil?: string | null;
+    } = {};
+    if (patch.dueDate !== undefined) fields.dueDate = patch.dueDate;
+    if (patch.timeOfDay !== undefined) fields.timeOfDay = patch.timeOfDay;
+    if (patch.snoozedUntil !== undefined) fields.snoozedUntil = patch.snoozedUntil;
+    if (Object.keys(fields).length > 0) await updateTodo(db, patch.id, fields);
   }
+}
+
+/** Tomorrow drops the todo from today's picks so Today and the check-in let it go. */
+export async function removePick(
+  db: Queryable,
+  day: string,
+  todoId: string,
+): Promise<void> {
+  await db.query(
+    `DELETE FROM assistant_picks WHERE day = $1::date AND todo_id = $2`,
+    [day, todoId],
+  );
 }
 
 export async function replacePicks(

@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "vitest";
 import { runAssistantTick } from "./assistant-tick";
-import { snoozeTodo, moveTodoToTomorrow, markTodoDone, acceptSuggestion } from "./assistant-actions";
-import { addSuggestion } from "./suggestions";
-import { createTodo, getTodo, listOpen } from "./todos";
+import { snoozeTodo, moveTodoToTomorrow, acceptSuggestion } from "./assistant-actions";
+import { addSuggestion, declineSuggestion, listSuggestions } from "./suggestions";
+import { createTodo, getTodo, listDueForToday, listOpen, setStatus } from "./todos";
 import type { ModelPlan } from "./assistant-plan";
 import type { PushPayload, PushSubscription } from "./types";
 import { makeTestDb, resetDb } from "../../test/db";
@@ -14,20 +14,19 @@ const EIGHT_AM = new Date("2026-08-04T00:00:00.000Z");
 const TWO_PM = new Date("2026-08-04T06:00:00.000Z");
 const NINE_PM = new Date("2026-08-04T13:00:00.000Z");
 
-function subscription(maxActions: number | null): PushSubscription {
+function subscription(): PushSubscription {
   return {
     id: "sub-1",
     endpoint: "https://push.example/phone",
     p256dh: "key",
     auth: "auth",
     expirationTime: null,
-    maxActions,
     createdAt: "2026-08-04T00:00:00.000Z",
   };
 }
 
-function phones(maxActions: number | null): () => Promise<PushSubscription[]> {
-  return () => Promise.resolve([subscription(maxActions)]);
+function phones(): () => Promise<PushSubscription[]> {
+  return () => Promise.resolve([subscription()]);
 }
 
 function recordSend(pushes: PushPayload[]) {
@@ -37,7 +36,7 @@ function recordSend(pushes: PushPayload[]) {
   };
 }
 
-test("question 4: the 8:00 brief is one push to Today, and a second tick does not call the model", async () => {
+test("the 8:00 brief is one push to Today, and a second tick does not call the model", async () => {
   const db = await makeTestDb();
   await createTodo(db, { title: "Call the clinic", dueDate: "2026-08-04", timeOfDay: "14:00" });
   const pushes: PushPayload[] = [];
@@ -52,7 +51,6 @@ test("question 4: the 8:00 brief is one push to Today, and a second tick does no
       merges: [],
       suggestComplete: [],
       suggestDelete: [],
-      brief: "Call the clinic",
     };
   };
   const first = await runAssistantTick({
@@ -61,7 +59,7 @@ test("question 4: the 8:00 brief is one push to Today, and a second tick does no
     tz: TZ,
     plan,
     send: recordSend(pushes),
-    subscriptions: phones(2),
+    subscriptions: phones(),
   });
   const second = await runAssistantTick({
     db,
@@ -69,7 +67,7 @@ test("question 4: the 8:00 brief is one push to Today, and a second tick does no
     tz: TZ,
     plan,
     send: recordSend(pushes),
-    subscriptions: phones(2),
+    subscriptions: phones(),
   });
 
   expect(first.brief).toBe(true);
@@ -83,7 +81,7 @@ test("question 4: the 8:00 brief is one push to Today, and a second tick does no
   expect(pushes).toHaveLength(1);
 });
 
-test("question 4: a due nudge has Done and Snooze, does not call the model, and is not sent twice", async () => {
+test("a due nudge has Done and Snooze, does not call the model, and is not sent twice", async () => {
   const db = await makeTestDb();
   const todo = await createTodo(db, {
     title: "Call the clinic",
@@ -91,7 +89,8 @@ test("question 4: a due nudge has Done and Snooze, does not call the model, and 
     timeOfDay: "14:00",
   });
   await db.query(
-    `INSERT INTO assistant_deliveries (run_key, kind) VALUES ('brief:2026-08-04', 'brief')`,
+    `INSERT INTO assistant_deliveries (run_key, kind)
+     VALUES ('plan:2026-08-04', 'brief'), ('brief:2026-08-04', 'brief')`,
   );
   const pushes: PushPayload[] = [];
   let modelCalls = 0;
@@ -104,7 +103,7 @@ test("question 4: a due nudge has Done and Snooze, does not call the model, and 
       return Promise.resolve(null);
     },
     send: recordSend(pushes),
-    subscriptions: phones(2),
+    subscriptions: phones(),
   };
   await runAssistantTick(deps);
   await runAssistantTick(deps);
@@ -122,9 +121,13 @@ test("question 4: a due nudge has Done and Snooze, does not call the model, and 
   expect(modelCalls).toBe(0);
 });
 
-test("a phone that reports fewer than two actions gets a nudge that opens Today", async () => {
+test("a nudge always names Done and Snooze; the phone decides whether to show them", async () => {
   const db = await makeTestDb();
   await createTodo(db, { title: "Call the clinic", dueDate: "2026-08-04", timeOfDay: "14:00" });
+  await db.query(
+    `INSERT INTO assistant_deliveries (run_key, kind)
+     VALUES ('plan:2026-08-04', 'brief'), ('brief:2026-08-04', 'brief')`,
+  );
   const pushes: PushPayload[] = [];
   await runAssistantTick({
     db,
@@ -132,14 +135,14 @@ test("a phone that reports fewer than two actions gets a nudge that opens Today"
     tz: TZ,
     plan: () => Promise.resolve(null),
     send: recordSend(pushes),
-    subscriptions: phones(0),
+    subscriptions: phones(),
   });
   const nudge = pushes.find((payload) => payload.kind === "nudge");
-  expect(nudge?.actions).toBeUndefined();
+  expect(nudge?.actions).toEqual(["done", "snooze"]);
   expect(nudge?.url).toBe("/today");
 });
 
-test("question 4: the 9:00 check-in names what slipped and does not mark it done", async () => {
+test("the 9:00 check-in names what slipped and does not mark it done", async () => {
   const db = await makeTestDb();
   const kept = await createTodo(db, { title: "Passport", dueDate: "2026-08-04" });
   const finished = await createTodo(db, { title: "Call the clinic", dueDate: "2026-08-04" });
@@ -156,19 +159,18 @@ test("question 4: the 9:00 check-in names what slipped and does not mark it done
         merges: [],
         suggestComplete: [],
         suggestDelete: [],
-        brief: "Passport, Call the clinic",
       }),
     send: () => Promise.resolve("sent" as const),
-    subscriptions: phones(2),
+    subscriptions: phones(),
   });
-  await markTodoDone(db, finished.id);
+  await setStatus(db, finished.id, "done");
   await runAssistantTick({
     db,
     now: NINE_PM,
     tz: TZ,
     plan: () => Promise.reject(new Error("check-in must not call the model")),
     send: recordSend(pushes),
-    subscriptions: phones(2),
+    subscriptions: phones(),
   });
 
   expect(pushes).toEqual([
@@ -189,21 +191,78 @@ test("Snooze moves a timed todo one hour later, and Tomorrow moves it to the nex
     dueDate: "2026-08-04",
     timeOfDay: "14:00",
   });
-  const snoozed = await snoozeTodo(db, todo.id, "2026-08-04");
+  const snoozed = await snoozeTodo(db, todo.id, "2026-08-04", "14:00");
   expect(snoozed?.timeOfDay).toBe("15:00");
   expect(snoozed?.dueDate).toBe("2026-08-04");
+  const late = await createTodo(db, {
+    title: "Morning call",
+    dueDate: "2026-08-04",
+    timeOfDay: "09:00",
+  });
+  const lateSnooze = await snoozeTodo(db, late.id, "2026-08-04", "18:00");
+  expect(lateSnooze?.timeOfDay).toBe("19:00");
+  expect(lateSnooze?.dueDate).toBe("2026-08-04");
+  await db.query(
+    `INSERT INTO assistant_picks (day, todo_id, position) VALUES ('2026-08-04', $1, 1)`,
+    [todo.id],
+  );
   const moved = await moveTodoToTomorrow(db, todo.id, "2026-08-04");
   expect(moved?.dueDate).toBe("2026-08-05");
+  expect((await listDueForToday(db, "2026-08-04")).map((row) => row.id)).toEqual([late.id]);
 });
 
 test("a complete proposal marks done only when the tap accepts it, and a second Done stays done", async () => {
   const db = await makeTestDb();
   const todo = await createTodo(db, { title: "Finish report" });
   const suggestion = await addSuggestion(db, { todoId: todo.id, kind: "complete" });
+  if (!suggestion) throw new Error("proposal was not stored");
   expect((await getTodo(db, todo.id))?.status).toBe("open");
   await acceptSuggestion(db, suggestion.id);
   expect((await getTodo(db, todo.id))?.status).toBe("done");
-  const again = await markTodoDone(db, todo.id);
+  const again = await setStatus(db, todo.id, "done");
   expect(again?.status).toBe("done");
   expect(await listOpen(db)).toEqual([]);
+});
+
+test("Keep hides a proposal and a later pass does not raise it", async () => {
+  const db = await makeTestDb();
+  const todo = await createTodo(db, { title: "Finish report" });
+  const suggestion = await addSuggestion(db, { todoId: todo.id, kind: "delete" });
+  if (!suggestion) throw new Error("proposal was not stored");
+  expect(await declineSuggestion(db, suggestion.id)).toBe(true);
+  expect(await listSuggestions(db)).toEqual([]);
+  expect(await addSuggestion(db, { todoId: todo.id, kind: "delete" })).toBeNull();
+  expect((await getTodo(db, todo.id))?.status).toBe("open");
+});
+
+test("a failed brief push retries the send and does not plan again", async () => {
+  const db = await makeTestDb();
+  await createTodo(db, { title: "Call the clinic", dueDate: "2026-08-04" });
+  const pushes: PushPayload[] = [];
+  let sends = 0;
+  const plan = () => {
+    sends += 1;
+    return Promise.resolve(null);
+  };
+  const first = await runAssistantTick({
+    db,
+    now: EIGHT_AM,
+    tz: TZ,
+    plan,
+    send: () => Promise.resolve("failed"),
+    subscriptions: phones(),
+  });
+  const second = await runAssistantTick({
+    db,
+    now: EIGHT_AM,
+    tz: TZ,
+    plan,
+    send: recordSend(pushes),
+    subscriptions: phones(),
+  });
+  expect(first.modelCalls).toBe(1);
+  expect(second.modelCalls).toBe(0);
+  expect(sends).toBe(1);
+  expect(pushes).toHaveLength(1);
+  expect(pushes[0]?.kind).toBe("brief");
 });

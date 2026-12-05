@@ -106,6 +106,12 @@ export default function TodayScreen() {
               >
                 {suggestion.kind === "complete" ? "Done" : "Delete"}
               </button>
+              <button
+                type="button"
+                onClick={() => void act(`/api/suggestions/${suggestion.id}/decline`, { method: "POST" })}
+              >
+                Keep
+              </button>
             </div>
           </section>
         ))}

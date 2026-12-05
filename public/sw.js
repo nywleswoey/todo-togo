@@ -1,5 +1,9 @@
 /* Service worker for assistant pushes. Classic script: the browser fetches it at /sw.js. */
 
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
 self.addEventListener("push", (event) => {
   const data = event.data ? event.data.json() : {};
   const title = typeof data.title === "string" ? data.title : "Togo";
@@ -45,13 +49,20 @@ self.addEventListener("notificationclick", (event) => {
                 credentials: "include",
               }
             : { method: "POST", credentials: "include" };
-        await fetch(path, init);
+        try {
+          await fetch(path, init);
+        } catch {
+          // Today still opens when the tap cannot reach the server.
+        }
       }
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       for (const client of windows) {
-        if (client.url.startsWith(self.location.origin)) {
+        if (!client.url.startsWith(self.location.origin)) continue;
+        try {
           await client.navigate(target);
           return client.focus();
+        } catch {
+          // navigate rejects on a window this worker does not control.
         }
       }
       await self.clients.openWindow(target);

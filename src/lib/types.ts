@@ -65,8 +65,6 @@ export interface PushSubscription {
   auth: string;
   /** Epoch milliseconds, or null when the browser omits expirationTime. */
   expirationTime: number | null;
-  /** Notification.maxActions at subscribe time, or null when the phone did not say. */
-  maxActions: number | null;
   createdAt: string;
 }
 
@@ -79,6 +77,6 @@ export interface PushPayload {
   body: string;
   url: "/today";
   todoId?: string;
-  /** Set only on a nudge whose phone can show two buttons. */
+  /** Done and Snooze. The phone drops them when it cannot show two buttons. */
   actions?: Array<"done" | "snooze">;
 }

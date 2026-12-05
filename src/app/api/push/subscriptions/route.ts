@@ -26,7 +26,6 @@ export async function POST(req: Request) {
         p256dh: typeof keyRecord.p256dh === "string" ? keyRecord.p256dh : "",
         auth: typeof keyRecord.auth === "string" ? keyRecord.auth : "",
       },
-      maxActions: typeof record.maxActions === "number" ? record.maxActions : null,
     });
     return NextResponse.json({ subscription }, { status: 201 });
   } catch (err) {

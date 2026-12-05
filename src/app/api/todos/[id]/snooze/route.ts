@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { snoozeTodo } from "@/lib/assistant-actions";
 import { config } from "@/lib/config";
-import { todayInTz } from "@/lib/date";
+import { zonedParts } from "@/lib/date";
 import { getDb } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,8 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
-  const todo = await snoozeTodo(getDb(), id, todayInTz(config.serverTz));
+  const { date, time } = zonedParts(new Date(), config.serverTz);
+  const todo = await snoozeTodo(getDb(), id, date, time);
   if (!todo) return NextResponse.json({ error: "not found" }, { status: 404 });
   return NextResponse.json({ todo });
 }

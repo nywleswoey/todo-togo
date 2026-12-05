@@ -31,7 +31,7 @@ test("the source sync path is not blocked for lack of a PIN session", async () =
   expect(middlewareConfig.matcher.join(" ")).not.toContain("api/sources/sync");
 });
 
-test("question 4: the 15-minute job can reach the tick without a PIN session", async () => {
+test("the 15-minute job can reach the tick without a PIN session", async () => {
   const res = await middleware(req("/api/assistant/tick"));
   expect(res.status).toBe(200);
   expect(res.headers.get("x-middleware-next")).toBe("1");

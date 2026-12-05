@@ -9,8 +9,6 @@ import {
 } from "./assistant-store";
 import { addSuggestion } from "./suggestions";
 import { deliver, type PushSender } from "./push-send";
-import { nudgeActions } from "./push-actions";
-import { deletePushSubscription } from "./push-subscriptions";
 import { listOpen } from "./todos";
 import { zonedClock } from "./date";
 import type { Queryable } from "./db";
@@ -73,39 +71,52 @@ async function runBrief(
   deps: TickDeps,
   date: string,
 ): Promise<{ sent: boolean; modelCalls: number; pushes: number }> {
-  const key = `brief:${date}`;
-  if (!(await claimDelivery(deps.db, key, "brief"))) {
-    return { sent: false, modelCalls: 0, pushes: 0 };
+  const planKey = `plan:${date}`;
+  const sendKey = `brief:${date}`;
+  const ownsPlan = await claimDelivery(deps.db, planKey, "brief");
+  let modelCalls = 0;
+  if (ownsPlan) {
+    try {
+      const open = await listOpen(deps.db);
+      let model: ModelPlan | null = null;
+      if (open.length > 0) {
+        modelCalls = 1;
+        try {
+          model = await deps.plan(open, date, deps.tz);
+        } catch {
+          model = null;
+        }
+      }
+      // A model failure still moves overdue items. The pass's job is the list.
+      const applied = applyAssistantPlan(open, date, model);
+      await applyPatches(deps.db, applied.patches);
+      for (const suggestion of applied.suggestions) {
+        await addSuggestion(deps.db, suggestion);
+      }
+      await replacePicks(deps.db, date, applied.picks);
+    } catch (err) {
+      await releaseDelivery(deps.db, planKey);
+      throw err;
+    }
+  }
+  if (!(await claimDelivery(deps.db, sendKey, "brief"))) {
+    return { sent: false, modelCalls, pushes: 0 };
   }
   try {
-    const open = await listOpen(deps.db);
-    let model: ModelPlan | null = null;
-    let modelCalls = 0;
-    if (open.length > 0) {
-      modelCalls = 1;
-      try {
-        model = await deps.plan(open, date, deps.tz);
-      } catch {
-        model = null;
-      }
-    }
-    // A model failure still moves overdue items. The pass's job is the list.
-    const applied = applyAssistantPlan(open, date, model);
-    await applyPatches(deps.db, applied.patches);
-    for (const suggestion of applied.suggestions) {
-      await addSuggestion(deps.db, suggestion);
-    }
-    await replacePicks(deps.db, date, applied.picks);
+    const picks = await listPickOutcomes(deps.db, date);
+    const titles = picks
+      .map((pick) => pick.title ?? "")
+      .filter((title) => title.length > 0);
     const payload: PushPayload = {
       kind: "brief",
       title: "Today",
-      body: applied.brief,
+      body: titles.length > 0 ? titles.join(", ").slice(0, 120) : "Nothing picked for today.",
       url: "/today",
     };
-    const pushes = await pushOrRelease(deps, key, payload);
-    return { sent: true, modelCalls, pushes };
+    const push = await pushOrRelease(deps, sendKey, payload);
+    return { sent: !push.retry, modelCalls, pushes: push.sent };
   } catch (err) {
-    await releaseDelivery(deps.db, key);
+    await releaseDelivery(deps.db, sendKey);
     throw err;
   }
 }
@@ -135,8 +146,8 @@ async function runCheckin(
       body,
       url: "/today",
     };
-    const pushes = await pushOrRelease(deps, key, payload);
-    return { sent: true, pushes };
+    const push = await pushOrRelease(deps, key, payload);
+    return { sent: !push.retry, pushes: push.sent };
   } catch (err) {
     await releaseDelivery(deps.db, key);
     throw err;
@@ -157,31 +168,18 @@ async function runNudges(
     if (todo.snoozedUntil && todo.snoozedUntil > date) continue;
     const key = `nudge:${todo.id}:${date}:${todo.timeOfDay}`;
     if (!(await claimDelivery(deps.db, key, "nudge"))) continue;
-    const subscriptions = await deps.subscriptions();
-    let failed = 0;
-    let delivered = 0;
-    for (const subscription of subscriptions) {
-      const actions = nudgeActions(subscription.maxActions);
-      const payload: PushPayload = {
-        kind: "nudge",
-        title: todo.title,
-        body: `Due ${todo.timeOfDay}`,
-        url: "/today",
-        todoId: todo.id,
-        ...(actions ? { actions } : {}),
-      };
-      const result = await deps.send(subscription, payload);
-      if (result === "sent") delivered += 1;
-      else if (result === "gone") {
-        await deletePushSubscription(deps.db, subscription.endpoint);
-      } else failed += 1;
-    }
-    if (subscriptions.length > 0 && delivered === 0 && failed > 0) {
-      await releaseDelivery(deps.db, key);
-      continue;
-    }
+    const payload: PushPayload = {
+      kind: "nudge",
+      title: todo.title,
+      body: `Due ${todo.timeOfDay}`,
+      url: "/today",
+      todoId: todo.id,
+      actions: ["done", "snooze"],
+    };
+    const push = await pushOrRelease(deps, key, payload);
+    if (push.retry) continue;
     sent += 1;
-    pushes += delivered;
+    pushes += push.sent;
   }
   return { sent, pushes };
 }
@@ -190,12 +188,13 @@ async function pushOrRelease(
   deps: TickDeps,
   key: string,
   payload: PushPayload,
-): Promise<number> {
+): Promise<{ sent: number; retry: boolean }> {
   const subscriptions = await deps.subscriptions();
-  if (subscriptions.length === 0) return 0;
+  if (subscriptions.length === 0) return { sent: 0, retry: false };
   const { sent, failed } = await deliver(deps.db, subscriptions, payload, deps.send);
   if (sent === 0 && failed > 0) {
     await releaseDelivery(deps.db, key);
+    return { sent: 0, retry: true };
   }
-  return sent;
+  return { sent, retry: false };
 }

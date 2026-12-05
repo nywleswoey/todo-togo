@@ -31,14 +31,13 @@ const model: ModelPlan = {
     { id: PASSPORT, priority: "low" },
   ],
   picks: [CLINIC],
-  moves: [{ id: PASSPORT, dueDate: "2026-08-05", timeOfDay: null }],
+  moves: [{ id: PASSPORT, dueDate: "2026-08-05" }],
   merges: [{ keepId: CLINIC, dropId: CLINIC_DUP }],
   suggestComplete: [REPORT],
   suggestDelete: [PASSPORT],
-  brief: "Call the clinic",
 };
 
-test("question 2 tidy: the pass ranks, moves and merges, and does not done or delete", () => {
+test("the pass ranks, moves overdue items and merges, and does not done or delete", () => {
   const todos = [
     todo({ id: CLINIC, title: "Call the clinic", dueDate: TODAY, timeOfDay: "14:00", createdAt: "2026-08-01T00:00:00.000Z" }),
     todo({ id: CLINIC_DUP, title: "Call the clinic", createdAt: "2026-08-02T00:00:00.000Z" }),
@@ -61,7 +60,36 @@ test("question 2 tidy: the pass ranks, moves and merges, and does not done or de
   expect(applied.picks).toContain(CLINIC);
   expect(applied.picks).toContain(RENT);
   expect(applied.picks).not.toContain(PASSPORT);
-  expect(applied.brief).toBe("Call the clinic");
+  expect(applied.brief).toBe("Call the clinic, Pay rent");
+});
+
+test("dates stay unless the todo is overdue", () => {
+  const timed = "66666666-6666-4666-8666-666666666666";
+  const second = "77777777-7777-4777-8777-777777777777";
+  const third = "88888888-8888-4888-8888-888888888888";
+  const fourth = "99999999-9999-4999-8999-999999999999";
+  const nextWeek = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const todos = [
+    todo({ id: timed, title: "Dentist", dueDate: TODAY, timeOfDay: "15:00" }),
+    todo({ id: second, title: "Library", dueDate: TODAY }),
+    todo({ id: third, title: "Groceries", dueDate: TODAY }),
+    todo({ id: fourth, title: "Mail", dueDate: TODAY }),
+    todo({ id: nextWeek, title: "Passport", dueDate: "2026-08-11" }),
+  ];
+  const applied = applyAssistantPlan(todos, TODAY, {
+    ranks: [],
+    picks: [nextWeek, timed, second, third],
+    moves: [
+      { id: timed, dueDate: "2026-08-05" },
+      { id: nextWeek, dueDate: TODAY },
+    ],
+    merges: [],
+    suggestComplete: [],
+    suggestDelete: [],
+  });
+  const dated = applied.patches.filter((patch) => patch.dueDate !== undefined || patch.timeOfDay !== undefined);
+  expect(dated).toEqual([]);
+  expect(applied.picks).toEqual([nextWeek, timed, second]);
 });
 
 test("a model reply that is not a plan is ignored", () => {

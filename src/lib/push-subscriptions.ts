@@ -8,7 +8,6 @@ const COLS = `
   p256dh,
   auth,
   expiration_ms::text AS expiration_ms,
-  max_actions,
   created_at::text AS created_at
 `;
 
@@ -18,7 +17,6 @@ interface Row {
   p256dh: string;
   auth: string;
   expiration_ms: string | null;
-  max_actions: number | null;
   created_at: string;
 }
 
@@ -30,7 +28,6 @@ function toSubscription(row: Row): PushSubscription {
     auth: row.auth,
     expirationTime:
       row.expiration_ms === null ? null : Number(row.expiration_ms),
-    maxActions: row.max_actions,
     createdAt: row.created_at,
   };
 }
@@ -39,8 +36,6 @@ export interface ChromePushSubscription {
   endpoint: string;
   expirationTime?: number | null;
   keys: { p256dh: string; auth: string };
-  /** Notification.maxActions, omitted when the phone did not report it. */
-  maxActions?: number | null;
 }
 
 function requiredText(value: unknown, name: string): string {
@@ -65,23 +60,15 @@ export async function savePushSubscription(
   if (expiration !== null && !Number.isFinite(expiration)) {
     throw new Error("expirationTime must be a finite number or null");
   }
-  const maxActions = input.maxActions ?? null;
-  if (
-    maxActions !== null &&
-    (!Number.isInteger(maxActions) || maxActions < 0)
-  ) {
-    throw new Error("maxActions must be a non-negative integer or null");
-  }
   const { rows } = await db.query<Row>(
-    `INSERT INTO push_subscriptions (endpoint, p256dh, auth, expiration_ms, max_actions)
-     VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO push_subscriptions (endpoint, p256dh, auth, expiration_ms)
+     VALUES ($1, $2, $3, $4)
      ON CONFLICT (endpoint) DO UPDATE SET
        p256dh = EXCLUDED.p256dh,
        auth = EXCLUDED.auth,
-       expiration_ms = EXCLUDED.expiration_ms,
-       max_actions = COALESCE(EXCLUDED.max_actions, push_subscriptions.max_actions)
+       expiration_ms = EXCLUDED.expiration_ms
      RETURNING ${COLS}`,
-    [endpoint, p256dh, auth, expiration, maxActions],
+    [endpoint, p256dh, auth, expiration],
   );
   return toSubscription(rows[0]);
 }

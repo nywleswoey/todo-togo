@@ -1,7 +1,7 @@
 import { addDays } from "./date";
 import type { Todo, TodoPriority } from "./types";
 
-/** The morning brief names this many picks. The plan figure says today's 3. */
+/** The morning brief names at most this many picks. */
 const TODAY_CAP = 3;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -11,11 +11,10 @@ const PRIORITIES = new Set<TodoPriority>(["high", "normal", "low"]);
 export interface ModelPlan {
   ranks: { id: string; priority: TodoPriority }[];
   picks: string[];
-  moves: { id: string; dueDate: string; timeOfDay: string | null }[];
+  moves: { id: string; dueDate: string; timeOfDay?: string }[];
   merges: { keepId: string; dropId: string }[];
   suggestComplete: string[];
   suggestDelete: string[];
-  brief: string | null;
 }
 
 export interface PlanPatch {
@@ -54,7 +53,6 @@ export function parseAssistantPlan(raw: unknown): ModelPlan | null {
   }
   if (typeof raw !== "object" || raw === null) return null;
   const obj = raw as Record<string, unknown>;
-  const brief = typeof obj.brief === "string" ? obj.brief.trim().slice(0, 120) : null;
   return {
     ranks: readRanks(obj.ranks),
     picks: readIds(obj.picks),
@@ -62,14 +60,15 @@ export function parseAssistantPlan(raw: unknown): ModelPlan | null {
     merges: readMerges(obj.merges),
     suggestComplete: readIds(obj.suggestComplete),
     suggestDelete: readIds(obj.suggestDelete),
-    brief: brief || null,
   };
 }
 
 /**
- * Question 2 is tidy: rank, move and merge are applied. Complete and delete
- * become proposals. A duplicate is archived, not deleted, so a merge is not a
- * delete. A missing model still moves overdue items and merges identical titles.
+ * Rank, move and merge are applied. Complete and delete become proposals.
+ * A duplicate is archived, not deleted, so a merge is not a delete.
+ * Dates change only for overdue todos: today when picked, otherwise tomorrow
+ * or a model date that is not in the past. A missing model still does that
+ * and merges identical titles.
  */
 export function applyAssistantPlan(
   todos: Todo[],
@@ -116,9 +115,9 @@ export function applyAssistantPlan(
 
   for (const move of plan.moves) {
     const row = byId.get(move.id);
-    if (!row || row.archived || move.dueDate < today) continue;
+    if (!row || row.archived || !isOverdue(row, today) || move.dueDate < today) continue;
     row.dueDate = move.dueDate;
-    row.timeOfDay = move.timeOfDay;
+    if (move.timeOfDay) row.timeOfDay = move.timeOfDay;
   }
 
   const picks: string[] = [];
@@ -128,29 +127,25 @@ export function applyAssistantPlan(
     const row = byId.get(id);
     if (!row || row.archived || picks.includes(id)) continue;
     picks.push(id);
-    row.dueDate = today;
-    row.snoozedUntil = null;
   }
 
   const tomorrow = addDays(today, 1);
   const overdue = [...byId.values()]
-    .filter((row) => !row.archived && row.dueDate !== null && row.dueDate < today)
+    .filter((row) => isOverdue(row, today))
     .sort(
       (a, b) =>
         (a.dueDate ?? "").localeCompare(b.dueDate ?? "") ||
         a.todo.id.localeCompare(b.todo.id),
     );
   for (const row of overdue) {
-    if (picks.length < TODAY_CAP) {
-      picks.push(row.todo.id);
+    if (picks.includes(row.todo.id) || picks.length < TODAY_CAP) {
+      if (!picks.includes(row.todo.id)) picks.push(row.todo.id);
       row.dueDate = today;
       row.snoozedUntil = null;
     } else {
       row.dueDate = tomorrow;
     }
   }
-
-  capToday(byId, picks, today, tomorrow);
 
   const suggestions: AppliedPlan["suggestions"] = [];
   for (const id of plan.suggestComplete) {
@@ -168,37 +163,12 @@ export function applyAssistantPlan(
     patches: patchesFrom(byId),
     suggestions,
     picks,
-    brief: briefLine(plan.brief, picks, byId),
+    brief: briefLine(picks, byId),
   };
 }
 
-function capToday(
-  byId: Map<string, Working>,
-  picks: string[],
-  today: string,
-  tomorrow: string,
-): void {
-  const dueToday = [...byId.values()].filter(
-    (row) => !row.archived && row.dueDate === today,
-  );
-  if (dueToday.length <= TODAY_CAP) return;
-  const keep = new Set(picks);
-  const extras = dueToday
-    .filter((row) => !keep.has(row.todo.id))
-    .sort(
-      (a, b) =>
-        priorityRank(a.priority) - priorityRank(b.priority) ||
-        a.todo.id.localeCompare(b.todo.id),
-    );
-  while (keep.size < TODAY_CAP && extras.length > 0) {
-    const next = extras.shift();
-    if (!next) break;
-    keep.add(next.todo.id);
-    picks.push(next.todo.id);
-  }
-  for (const row of dueToday) {
-    if (!keep.has(row.todo.id)) row.dueDate = tomorrow;
-  }
+function isOverdue(row: Working, today: string): boolean {
+  return !row.archived && row.dueDate !== null && row.dueDate < today;
 }
 
 function patchesFrom(byId: Map<string, Working>): PlanPatch[] {
@@ -231,12 +201,7 @@ function patchesFrom(byId: Map<string, Working>): PlanPatch[] {
   return patches;
 }
 
-function briefLine(
-  modelBrief: string | null,
-  picks: string[],
-  byId: Map<string, Working>,
-): string {
-  if (modelBrief) return modelBrief;
+function briefLine(picks: string[], byId: Map<string, Working>): string {
   const titles = picks
     .map((id) => byId.get(id)?.todo.title ?? "")
     .filter((title) => title.length > 0);
@@ -252,7 +217,6 @@ function emptyModel(): ModelPlan {
     merges: [],
     suggestComplete: [],
     suggestDelete: [],
-    brief: null,
   };
 }
 
@@ -292,12 +256,6 @@ function fallbackRanks(open: Todo[], today: string): ModelPlan["ranks"] {
   });
 }
 
-function priorityRank(priority: TodoPriority): number {
-  if (priority === "high") return 0;
-  if (priority === "normal") return 1;
-  return 2;
-}
-
 function readIds(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((id): id is string => typeof id === "string" && id.length > 0);
@@ -325,8 +283,12 @@ function readMoves(value: unknown): ModelPlan["moves"] {
       continue;
     }
     const time =
-      typeof row.timeOfDay === "string" && TIME.test(row.timeOfDay) ? row.timeOfDay : null;
-    moves.push({ id: row.id, dueDate: row.dueDate, timeOfDay: time });
+      typeof row.timeOfDay === "string" && TIME.test(row.timeOfDay) ? row.timeOfDay : undefined;
+    moves.push({
+      id: row.id,
+      dueDate: row.dueDate,
+      ...(time ? { timeOfDay: time } : {}),
+    });
   }
   return moves;
 }

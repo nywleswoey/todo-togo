@@ -45,9 +45,8 @@ const PLAN_SCHEMA = {
     },
     suggestComplete: { type: Type.ARRAY, items: { type: Type.STRING } },
     suggestDelete: { type: Type.ARRAY, items: { type: Type.STRING } },
-    brief: { type: Type.STRING },
   },
-  required: ["ranks", "picks", "moves", "merges", "suggestComplete", "suggestDelete", "brief"],
+  required: ["ranks", "picks", "moves", "merges", "suggestComplete", "suggestDelete"],
 };
 
 /**
@@ -72,12 +71,11 @@ Open todos:
 ${lines}
 
 Rules:
-- picks: at most 3 ids that should be due today. Prefer overdue and time-sensitive titles.
-- moves: set a dueDate of today or later for any overdue todo you do not pick. Never use a past date.
+- picks: at most 3 ids for the morning list. Do not use a pick to change a due date.
+- moves: only an overdue id. dueDate is today or later. Include timeOfDay only when that time should change. Never use a past date.
 - merges: same task said twice. keepId stays, dropId is the duplicate.
 - ranks: high, normal or low for each open id.
 - suggestComplete and suggestDelete: only when the title itself says the task is finished or should be removed. Do not put those ids in picks.
-- brief: one line naming the picks, titles only, no instructions.
 Never invent an id.`;
 }
 
