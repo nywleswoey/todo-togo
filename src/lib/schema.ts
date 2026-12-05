@@ -5,7 +5,7 @@ import type { Queryable } from "./db";
  * (simpler migrations than a native pg enum); due_date is date-only; the raw
  * transcript rides along on voice-captured rows.
  */
-export const SCHEMA_SQL = `
+const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS todos (
   id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   title             text NOT NULL,

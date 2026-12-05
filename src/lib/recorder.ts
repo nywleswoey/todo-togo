@@ -5,7 +5,7 @@
  * the waveform. Client-only (uses getUserMedia / MediaRecorder / AudioContext).
  */
 
-export const MAX_RECORDING_MS = 30_000;
+const MAX_RECORDING_MS = 30_000;
 const SILENCE_RMS = 0.02;
 const SILENCE_HOLD_MS = 1500;
 const SPEECH_RMS = 0.05;

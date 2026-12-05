@@ -4,7 +4,7 @@
  */
 
 /** Parse `YYYY-MM-DD` into a local Date at noon (avoids TZ-edge day shifts). */
-export function parseDateOnly(s: string): Date {
+function parseDateOnly(s: string): Date {
   const [y, m, d] = s.split("-").map(Number);
   return new Date(y, m - 1, d, 12, 0, 0, 0);
 }
@@ -21,7 +21,7 @@ export function todayInTz(tz: string): string {
 }
 
 /** Today's `YYYY-MM-DD` in the browser's local timezone. */
-export function todayLocal(): string {
+function todayLocal(): string {
   const now = new Date();
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, "0");
