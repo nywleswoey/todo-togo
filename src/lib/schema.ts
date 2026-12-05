@@ -8,8 +8,9 @@ import type { Queryable } from "./db";
  * time_of_day is HH:MM text so both drivers return the same string.
  *
  * CREATE TABLE IF NOT EXISTS does not add columns to a table that already
- * exists, so each new column is also added with ALTER. That pair is safe to
- * run again after a partial run.
+ * exists. The ALTER block below is the one definition of the new columns and
+ * checks, for a new database and an existing one, and it is safe to run again
+ * after a partial run.
  */
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS todos (
@@ -20,19 +21,7 @@ CREATE TABLE IF NOT EXISTS todos (
   due_date          date,
   source_transcript text,
   created_at        timestamptz NOT NULL DEFAULT now(),
-  updated_at        timestamptz NOT NULL DEFAULT now(),
-  priority          text NOT NULL DEFAULT 'normal',
-  time_of_day       text,
-  snoozed_until     date,
-  source            text NOT NULL DEFAULT 'tap',
-  source_link       text,
-  CONSTRAINT todos_priority_check CHECK (priority IN ('high', 'normal', 'low')),
-  CONSTRAINT todos_time_of_day_check CHECK (
-    time_of_day IS NULL OR time_of_day ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
-  ),
-  CONSTRAINT todos_source_check CHECK (
-    source IN ('voice', 'tap', 'email', 'chore', 'calendar', 'claude')
-  )
+  updated_at        timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS todos_open_sort

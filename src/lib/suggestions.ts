@@ -28,7 +28,7 @@ function toSuggestion(row: Row): Suggestion {
 /** Store a proposal awaiting a tap. Repeating the same proposal keeps one row. */
 export async function addSuggestion(
   db: Queryable,
-  input: { todoId: string; kind: string },
+  input: { todoId: string; kind: SuggestionKind },
 ): Promise<Suggestion> {
   // DO UPDATE, not DO NOTHING: DO NOTHING returns no row, so the caller
   // would not get the proposal already waiting.

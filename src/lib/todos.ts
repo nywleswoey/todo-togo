@@ -128,8 +128,6 @@ export interface UpdateTodoInput {
   dueDate?: string | null;
   timeOfDay?: string | null;
   snoozedUntil?: string | null;
-  source?: TodoSource;
-  sourceLink?: string | null;
 }
 
 /** Patch the provided fields. Priority stays on setPriority. */
@@ -155,14 +153,6 @@ export async function updateTodo(
   if (input.snoozedUntil !== undefined) {
     params.push(input.snoozedUntil);
     sets.push(`snoozed_until = $${params.length}`);
-  }
-  if (input.source !== undefined) {
-    params.push(input.source);
-    sets.push(`source = $${params.length}`);
-  }
-  if (input.sourceLink !== undefined) {
-    params.push(blankToNull(input.sourceLink));
-    sets.push(`source_link = $${params.length}`);
   }
   if (sets.length === 0) return getTodo(db, id);
   params.push(id);

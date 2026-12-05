@@ -140,15 +140,17 @@ test("todos store priority, time, snooze, source and a link back", async () => {
   const moved = await updateTodo(db, stored.id, {
     timeOfDay: "18:30",
     snoozedUntil: null,
-    source: "calendar",
-    sourceLink: "event-9",
   });
   expect(moved).toMatchObject({
     timeOfDay: "18:30",
     snoozedUntil: null,
-    source: "calendar",
-    sourceLink: "event-9",
+    source: "email",
+    sourceLink: "https://mail.example/msg/1",
   });
+  await db.query(
+    `INSERT INTO todos (title, source, source_link)
+     VALUES ('other', 'calendar', 'event-9')`,
+  );
 
   const sources = ["voice", "tap", "email", "chore", "calendar", "claude"] as const;
   for (const source of sources) {
@@ -208,7 +210,7 @@ test("suggestions wait for a tap, and a push subscription is stored once per end
   expect(pending.map((s) => s.kind).sort()).toEqual(["complete", "delete"]);
   expect(pending.every((s) => s.todoId === todo.id)).toBe(true);
   await expect(
-    addSuggestion(db, { todoId: todo.id, kind: "merge" }),
+    addSuggestion(db, { todoId: todo.id, kind: "merge" as "complete" }),
   ).rejects.toThrow();
 
   await deleteTodo(db, todo.id);
