@@ -1,3 +1,4 @@
+import { zonedClock } from "../date";
 import type { CalendarEvent } from "./calendar";
 
 const LIST_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
@@ -50,28 +51,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function zonedParts(
-  instant: Date,
-  timeZone: string,
-): { date: string; time: string } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(instant);
-  const get = (type: string) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-  const hour = get("hour") === "24" ? "00" : get("hour").padStart(2, "0");
-  return {
-    date: `${get("year")}-${get("month")}-${get("day")}`,
-    time: `${hour}:${get("minute").padStart(2, "0")}`,
-  };
-}
-
 function parseGoogleEvent(
   raw: unknown,
   timeZone: string,
@@ -88,7 +67,7 @@ function parseGoogleEvent(
   if (event.start?.dateTime) {
     const instant = new Date(event.start.dateTime);
     if (!Number.isNaN(instant.getTime())) {
-      const zoned = zonedParts(instant, timeZone);
+      const zoned = zonedClock(instant, timeZone);
       date = zoned.date;
       time = zoned.time;
     }

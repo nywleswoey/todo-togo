@@ -20,7 +20,7 @@ function bearerMatches(header: string | null, secret: string): boolean {
  * the gate, so a missing or wrong secret writes nothing.
  */
 export async function POST(req: Request) {
-  const secret = config.cronSecret;
+  const secret = config.assistantCronSecret;
   if (!secret || !bearerMatches(req.headers.get("authorization"), secret)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }

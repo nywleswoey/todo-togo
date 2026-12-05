@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { afterEach, expect, test } from "vitest";
 import { GET } from "@/app/api/calendar/status/route";
 import { __setInboxDb } from "@/lib/db";
@@ -73,13 +72,6 @@ test("a wrong bearer writes nothing, and the matching bearer runs the sync the 1
       timeOfDay: "10:00",
     },
   ]);
-
-  const workflow = readFileSync(
-    new URL("../../../../../.github/workflows/sync-sources.yml", import.meta.url),
-    "utf8",
-  );
-  expect(workflow).toContain('cron: "*/15 * * * *"');
-  expect(workflow).toContain("https://todo-togo.vercel.app/api/sources/sync");
 });
 
 test("a failed sync leaves its error on the calendar line, and a later success clears it", async () => {

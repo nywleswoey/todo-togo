@@ -2,9 +2,10 @@ import type { Queryable } from "../db";
 import { addSuggestion } from "../suggestions";
 import {
   createTodo,
-  findBySourceLink,
+  listBySource,
   updateTodo,
 } from "../todos";
+import type { Todo } from "../types";
 import { addDays } from "./recurrence";
 
 /** An event titled this way is a task. Anything else is an appointment. */
@@ -117,37 +118,46 @@ function prepSlot(
 
 async function upsertCalendarTodo(
   db: Queryable,
+  byLink: Map<string, Todo>,
   link: string,
   title: string,
   date: string,
   time: string | null,
 ): Promise<"created" | "updated"> {
-  const existing = await findBySourceLink(db, "calendar", link);
+  const existing = byLink.get(link);
   if (existing) {
-    await updateTodo(db, existing.id, {
-      title,
-      dueDate: date,
-      timeOfDay: time,
-    });
+    if (
+      existing.title !== title ||
+      existing.dueDate !== date ||
+      existing.timeOfDay !== time
+    ) {
+      await updateTodo(db, existing.id, {
+        title,
+        dueDate: date,
+        timeOfDay: time,
+      });
+    }
     return "updated";
   }
-  await createTodo(db, {
+  const created = await createTodo(db, {
     title,
     dueDate: date,
     timeOfDay: time,
     source: "calendar",
     sourceLink: link,
   });
+  byLink.set(link, created);
   return "created";
 }
 
 async function suggestStale(
   db: Queryable,
+  byLink: Map<string, Todo>,
   link: string,
   keep: boolean,
 ): Promise<void> {
   if (keep) return;
-  const existing = await findBySourceLink(db, "calendar", link);
+  const existing = byLink.get(link);
   if (!existing || existing.status !== "open") return;
   await addSuggestion(db, { todoId: existing.id, kind: "delete" });
 }
@@ -162,22 +172,25 @@ export async function syncCalendar(
   events: CalendarEvent[],
   clock: { today: string; now: string },
 ): Promise<CalendarSyncResult> {
+  const byLink = new Map<string, Todo>();
+  for (const todo of await listBySource(db, "calendar")) {
+    if (todo.sourceLink) byLink.set(todo.sourceLink, todo);
+  }
   let tasks = 0;
   let preps = 0;
   for (const event of events) {
     const role = calendarRole(event);
     const keepPrep = role === "prep" && prepKept(event, clock.today, clock.now);
-    await suggestStale(db, `${TASK_LINK_PREFIX}${event.id}`, role === "task");
-    await suggestStale(db, `${PREP_LINK_PREFIX}${event.id}`, keepPrep);
+    const taskLink = `${TASK_LINK_PREFIX}${event.id}`;
+    const prepLink = `${PREP_LINK_PREFIX}${event.id}`;
+    await suggestStale(db, byLink, taskLink, role === "task");
+    await suggestStale(db, byLink, prepLink, keepPrep);
     if (role === "skip" || !event.date) continue;
     if (role === "task") {
-      const taskLink = `${TASK_LINK_PREFIX}${event.id}`;
-      if (!repeatingTaskKept(event, clock.today)) {
-        const existing = await findBySourceLink(db, "calendar", taskLink);
-        if (!existing) continue;
-      }
+      if (!repeatingTaskKept(event, clock.today) && !byLink.has(taskLink)) continue;
       const outcome = await upsertCalendarTodo(
         db,
+        byLink,
         taskLink,
         taskTitle(event.title),
         event.date,
@@ -192,7 +205,8 @@ export async function syncCalendar(
     const title = `Prep: ${event.title.trim() || "event"}`;
     const outcome = await upsertCalendarTodo(
       db,
-      `${PREP_LINK_PREFIX}${event.id}`,
+      byLink,
+      prepLink,
       title,
       slot.date,
       slot.time,
