@@ -151,6 +151,68 @@ test("prep skips repeating, all-day and past slots, and waits until the slot is 
   );
 });
 
+test("an event later today keeps its prep todo after the prep slot has passed", async () => {
+  const db = await makeTestDb();
+  const clock = { today: "2026-12-08", now: "14:30" };
+  const eventLater = event({
+    id: "later-today",
+    title: "Dentist",
+    date: "2026-12-08",
+    time: "15:00",
+  });
+  await syncCalendar(db, [eventLater], clock);
+  const prep = await findBySourceLink(db, "calendar", "gcal-prep:later-today");
+  expect(prep).toMatchObject({
+    title: "Prep: Dentist",
+    dueDate: "2026-12-08",
+    timeOfDay: "14:00",
+    status: "open",
+  });
+  await syncCalendar(db, [eventLater], clock);
+  expect(await findBySourceLink(db, "calendar", "gcal-prep:later-today")).toMatchObject({
+    status: "open",
+  });
+  expect(await listSuggestions(db)).toEqual([]);
+});
+
+test("a repeating Todo: event waits until it is within 7 days, and a one-off does not", async () => {
+  const db = await makeTestDb();
+  const clock = { today: "2026-12-05", now: "08:00" };
+  const first = await syncCalendar(
+    db,
+    [
+      event({
+        id: "near",
+        title: "Todo: water plants",
+        date: "2026-12-06",
+        recurring: true,
+      }),
+      event({
+        id: "far",
+        title: "Todo: water plants",
+        date: "2026-12-20",
+        recurring: true,
+      }),
+      event({
+        id: "one-off",
+        title: "Todo: file taxes",
+        date: "2026-12-20",
+        recurring: false,
+      }),
+    ],
+    clock,
+  );
+  expect(first).toEqual({ tasks: 2, preps: 0 });
+  expect(await findBySourceLink(db, "calendar", "gcal:near")).toMatchObject({
+    title: "water plants",
+  });
+  expect(await findBySourceLink(db, "calendar", "gcal:far")).toBeNull();
+  expect(await findBySourceLink(db, "calendar", "gcal:one-off")).toMatchObject({
+    title: "file taxes",
+    dueDate: "2026-12-20",
+  });
+});
+
 test("calendar list uses GET only, and the authorize URL has no account", async () => {
   const calls: { method: string; url: string }[] = [];
   const fetchImpl: typeof fetch = (input, init) => {

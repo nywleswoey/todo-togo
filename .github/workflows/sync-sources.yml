@@ -15,8 +15,8 @@ jobs:
     steps:
       - name: Read inbox-zero, chores and calendar into the list
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          ASSISTANT_CRON_SECRET: ${{ secrets.ASSISTANT_CRON_SECRET }}
         run: |
           curl --fail-with-body -sS -X POST \
-            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Authorization: Bearer $ASSISTANT_CRON_SECRET" \
             https://todo-togo.vercel.app/api/sources/sync

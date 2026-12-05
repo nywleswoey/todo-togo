@@ -53,20 +53,36 @@ function calendarRole(
   return isTaskTitle(event.title) ? "task" : "prep";
 }
 
-/** Prep only for a one-off timed slot that has not passed and is within 7 days. */
+/** Prep only for a one-off timed event that has not started, once its slot is within 7 days. */
 const PREP_WINDOW_DAYS = 7;
+
+function eventStarted(event: CalendarEvent, today: string, now: string): boolean {
+  if (!event.date) return true;
+  if (event.date < today) return true;
+  return event.date === today && !!event.time && event.time < now;
+}
+
+function withinWindow(date: string, today: string): boolean {
+  return date >= today && date <= addDays(today, PREP_WINDOW_DAYS);
+}
 
 function prepKept(
   event: CalendarEvent,
   today: string,
   now: string,
 ): boolean {
-  if (event.recurring || !event.time) return false;
+  if (event.recurring || !event.time || !event.date) return false;
   const slot = prepSlot(event);
   if (!slot?.time) return false;
-  if (slot.date < today || slot.date > addDays(today, PREP_WINDOW_DAYS)) return false;
-  if (slot.date === today && slot.time < now) return false;
+  if (eventStarted(event, today, now)) return false;
+  if (slot.date > addDays(today, PREP_WINDOW_DAYS)) return false;
   return true;
+}
+
+/** Repeating Todo: instances wait until they are inside the same 7-day window. */
+function repeatingTaskKept(event: CalendarEvent, today: string): boolean {
+  if (!event.recurring) return true;
+  return !!event.date && withinWindow(event.date, today);
 }
 
 interface PrepSlot {
@@ -155,9 +171,14 @@ export async function syncCalendar(
     await suggestStale(db, `${PREP_LINK_PREFIX}${event.id}`, keepPrep);
     if (role === "skip" || !event.date) continue;
     if (role === "task") {
+      const taskLink = `${TASK_LINK_PREFIX}${event.id}`;
+      if (!repeatingTaskKept(event, clock.today)) {
+        const existing = await findBySourceLink(db, "calendar", taskLink);
+        if (!existing) continue;
+      }
       const outcome = await upsertCalendarTodo(
         db,
-        `${TASK_LINK_PREFIX}${event.id}`,
+        taskLink,
         taskTitle(event.title),
         event.date,
         event.time,
