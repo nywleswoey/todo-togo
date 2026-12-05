@@ -139,6 +139,14 @@ CREATE TABLE IF NOT EXISTS calendar_grant (
   connected_at   timestamptz NOT NULL DEFAULT now()
 );
 
+-- The date and time a calendar task last had on its event. The sync moves a
+-- todo only when the event moved off this slot, so a Tomorrow or Snooze tap
+-- in todo-togo sticks until the event itself changes.
+CREATE TABLE IF NOT EXISTS calendar_event_slots (
+  source_link text PRIMARY KEY,
+  slot        text NOT NULL
+);
+
 -- One row: the last scheduled sync's error, or null after a clean run.
 -- Shown on the calendar line. Never a token or a connection string.
 CREATE TABLE IF NOT EXISTS sync_state (

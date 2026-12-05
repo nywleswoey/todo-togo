@@ -116,26 +116,55 @@ function prepSlot(
   };
 }
 
+/** The event's own date and time, compared with the slot the todo last had from it. */
+function eventSlot(date: string, time: string | null): string {
+  return `${date} ${time ?? ""}`;
+}
+
+async function loadSlots(db: Queryable): Promise<Map<string, string>> {
+  const { rows } = await db.query<{ source_link: string; slot: string }>(
+    "SELECT source_link, slot FROM calendar_event_slots",
+  );
+  return new Map(rows.map((row) => [row.source_link, row.slot]));
+}
+
+async function saveSlot(db: Queryable, link: string, slot: string): Promise<void> {
+  await db.query(
+    `INSERT INTO calendar_event_slots (source_link, slot) VALUES ($1, $2)
+     ON CONFLICT (source_link) DO UPDATE SET slot = EXCLUDED.slot`,
+    [link, slot],
+  );
+}
+
+/**
+ * A todo takes the event's date and time only when the event moved off the
+ * slot last seen, so a tap that moved the todo is not undone. A todo with no
+ * recorded slot adopts the event's slot and keeps its own date.
+ */
 async function upsertCalendarTodo(
   db: Queryable,
   byLink: Map<string, Todo>,
+  slots: Map<string, string>,
   link: string,
   title: string,
   date: string,
   time: string | null,
 ): Promise<"created" | "updated"> {
+  const slot = eventSlot(date, time);
   const existing = byLink.get(link);
   if (existing) {
-    if (
-      existing.title !== title ||
-      existing.dueDate !== date ||
-      existing.timeOfDay !== time
-    ) {
-      await updateTodo(db, existing.id, {
-        title,
-        dueDate: date,
-        timeOfDay: time,
-      });
+    const seen = slots.get(link);
+    const eventMoved = seen !== undefined && seen !== slot;
+    const patch: { title?: string; dueDate?: string; timeOfDay?: string | null } = {};
+    if (existing.title !== title) patch.title = title;
+    if (eventMoved) {
+      patch.dueDate = date;
+      patch.timeOfDay = time;
+    }
+    if (Object.keys(patch).length > 0) await updateTodo(db, existing.id, patch);
+    if (seen !== slot) {
+      await saveSlot(db, link, slot);
+      slots.set(link, slot);
     }
     return "updated";
   }
@@ -147,6 +176,8 @@ async function upsertCalendarTodo(
     sourceLink: link,
   });
   byLink.set(link, created);
+  await saveSlot(db, link, slot);
+  slots.set(link, slot);
   return "created";
 }
 
@@ -176,6 +207,7 @@ export async function syncCalendar(
   for (const todo of await listBySource(db, "calendar")) {
     if (todo.sourceLink) byLink.set(todo.sourceLink, todo);
   }
+  const slots = await loadSlots(db);
   let tasks = 0;
   let preps = 0;
   for (const event of events) {
@@ -191,6 +223,7 @@ export async function syncCalendar(
       const outcome = await upsertCalendarTodo(
         db,
         byLink,
+        slots,
         taskLink,
         taskTitle(event.title),
         event.date,
@@ -206,6 +239,7 @@ export async function syncCalendar(
     const outcome = await upsertCalendarTodo(
       db,
       byLink,
+      slots,
       prepLink,
       title,
       slot.date,

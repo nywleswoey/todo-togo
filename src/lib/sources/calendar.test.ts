@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import { listSuggestions } from "@/lib/suggestions";
+import { moveTodoToTomorrow, snoozeTodo } from "@/lib/assistant-actions";
 import { findBySourceLink, listBySource } from "@/lib/todos";
 import { makeTestDb, resetDb } from "../../../test/db";
 import { syncCalendar, type CalendarEvent } from "./calendar";
@@ -72,6 +73,33 @@ test("Todo: events link and move, and other events only get a prep todo", async 
   expect(await findBySourceLink(db, "calendar", "gcal-prep:appt-1")).toMatchObject({
     dueDate: "2026-12-09",
     timeOfDay: "23:30",
+  });
+});
+
+test("Tomorrow and Snooze on a calendar task stick until its event moves", async () => {
+  const db = await makeTestDb();
+  const task = event({ id: "task-1", title: "Todo: buy milk", date: "2026-12-05", time: "09:30" });
+  await syncCalendar(db, [task], CLOCK);
+  const todo = await findBySourceLink(db, "calendar", "gcal:task-1");
+  if (!todo) throw new Error("calendar todo was not created");
+
+  await snoozeTodo(db, todo.id, "2026-12-05", "10:00");
+  await syncCalendar(db, [task], CLOCK);
+  expect(await findBySourceLink(db, "calendar", "gcal:task-1")).toMatchObject({
+    dueDate: "2026-12-05",
+    timeOfDay: "11:00",
+  });
+
+  await moveTodoToTomorrow(db, todo.id, "2026-12-05");
+  await syncCalendar(db, [task], CLOCK);
+  expect(await findBySourceLink(db, "calendar", "gcal:task-1")).toMatchObject({
+    dueDate: "2026-12-06",
+  });
+
+  await syncCalendar(db, [{ ...task, date: "2026-12-07", time: "13:00" }], CLOCK);
+  expect(await findBySourceLink(db, "calendar", "gcal:task-1")).toMatchObject({
+    dueDate: "2026-12-07",
+    timeOfDay: "13:00",
   });
 });
 

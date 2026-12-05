@@ -16,9 +16,11 @@ export class StatusChangeError extends Error {
 
 /**
  * Move a todo to a status. An email-linked todo writes inbox-zero first, so
- * Done closes both and a failed write leaves the todo as it was. Every path
- * that marks a todo done or reopens it goes through here, or the next sync
- * reopens the todo from the email that stayed open.
+ * Done closes both and a failed write leaves the todo as it was. Every place
+ * where a person marks a todo done or reopens it goes through here, or the
+ * next sync reopens the todo from the email that stayed open. The email sync
+ * calls setStatus directly because it follows inbox-zero rather than writing
+ * to it.
  */
 export async function changeTodoStatus(
   db: Queryable,
