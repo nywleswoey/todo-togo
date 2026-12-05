@@ -16,14 +16,22 @@ the database schema with `npm run migrate` and start the dev server.
 | `npm run start` | Serve the production build |
 | `npm run lint` | ESLint over the repo |
 | `npm run typecheck` | `tsc --noEmit` — types only, no emit |
+| `npm run knip` | Knip: unused files, dependencies and exports |
 | `npm test` | Run the Vitest suite once |
 | `npm run test:watch` | Vitest in watch mode |
 | `npm run migrate` | Apply the schema to the `DATABASE_URL` Postgres (idempotent) |
+| `npm run icons` | Regenerate the PWA icons in `public/icons` |
 
 `npm run lint` runs the ESLint CLI against the flat config in
-`eslint.config.mjs`, which extends `next/core-web-vitals` and `next/typescript`.
-That config replaced `next lint`, which Next 16 removes and which could not run
-non-interactively in CI.
+`eslint.config.mjs`, which extends `next/core-web-vitals`, `next/typescript`
+and typescript-eslint's type-checked recommended rules, plus the `no-unsafe-*`
+rules. That config replaced `next lint`, which Next 16 removes and which could
+not run non-interactively in CI.
+
+The type-checked rules started with existing violations, which are recorded in
+`eslint-suppressions.json`. CI fails on any violation outside that file. Fixing
+one removes its entry: run `npx eslint --prune-suppressions` to drop it, and
+never add to it to hide a new violation.
 
 ## Analytics
 

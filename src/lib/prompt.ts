@@ -5,7 +5,7 @@
  * completion commands to real todo ids.
  */
 
-export interface OpenTodoRef {
+interface OpenTodoRef {
   id: string;
   title: string;
 }

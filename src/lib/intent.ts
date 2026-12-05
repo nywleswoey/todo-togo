@@ -5,9 +5,9 @@
  */
 
 export type Intent = "capture" | "command" | "unknown";
-export type Confidence = "high" | "low";
+type Confidence = "high" | "low";
 
-export interface Capture {
+interface Capture {
   title: string;
   /** Date-only, absolute `YYYY-MM-DD`, or null. Resolved by the model. */
   due_date: string | null;
@@ -19,7 +19,7 @@ export interface Candidate {
   confidence: Confidence;
 }
 
-export interface Command {
+interface Command {
   action: "complete";
   target_phrase: string;
   /** Ranked best-first, capped at 3, [] when nothing matched. */
