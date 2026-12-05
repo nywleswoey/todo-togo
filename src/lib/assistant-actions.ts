@@ -3,7 +3,7 @@ import { addDays, addMinutes } from "./date";
 import type { Queryable } from "./db";
 import { removePick } from "./assistant-store";
 import { getSuggestion, removeSuggestion } from "./suggestions";
-import { deleteTodo, getTodo, setStatus, updateTodo } from "./todos";
+import { deleteTodo, getTodo, setStatus, updateTodo, type UpdateTodoInput } from "./todos";
 import type { Todo } from "./types";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -23,18 +23,20 @@ export async function snoozeTodo(
   const todo = await getTodo(db, id);
   if (!todo || todo.status !== "open") return todo;
   if (todo.dueDate && todo.dueDate > today) {
-    return updateTodo(db, id, { snoozedUntil: addDays(today, 1) });
+    return putOffToday(db, id, today, { snoozedUntil: addDays(today, 1) });
   }
   if (todo.timeOfDay && TIME.test(todo.timeOfDay) && TIME.test(nowTime)) {
     const base = todo.timeOfDay > nowTime ? todo.timeOfDay : nowTime;
     const next = addMinutes(today, base, 60);
-    return updateTodo(db, id, {
+    const fields = {
       dueDate: next.date,
       timeOfDay: next.time,
       snoozedUntil: null,
-    });
+    };
+    if (next.date > today) return putOffToday(db, id, today, fields);
+    return updateTodo(db, id, fields);
   }
-  return updateTodo(db, id, { snoozedUntil: addDays(today, 1) });
+  return putOffToday(db, id, today, { snoozedUntil: addDays(today, 1) });
 }
 
 /**
@@ -49,16 +51,24 @@ export async function moveTodoToTomorrow(
   const todo = await getTodo(db, id);
   if (!todo || todo.status !== "open") return todo;
   if (todo.dueDate && todo.dueDate > today) {
-    await removePick(db, today, id);
-    return todo;
+    return putOffToday(db, id, today, {});
   }
-  const base = todo.dueDate && todo.dueDate >= today ? todo.dueDate : today;
-  const moved = await updateTodo(db, id, {
-    dueDate: addDays(base, 1),
+  return putOffToday(db, id, today, {
+    dueDate: addDays(today, 1),
     snoozedUntil: null,
   });
+}
+
+/** A todo put off until tomorrow leaves today's picks, so the check-in does not ask again. */
+async function putOffToday(
+  db: Queryable,
+  id: string,
+  today: string,
+  fields: UpdateTodoInput,
+): Promise<Todo | null> {
+  const updated = await updateTodo(db, id, fields);
   await removePick(db, today, id);
-  return moved;
+  return updated;
 }
 
 /**

@@ -163,6 +163,39 @@ test("the 9:00 check-in names what slipped and does not mark it done", async () 
   expect((await getTodo(db, kept.id))?.status).toBe("open");
 });
 
+test("a snooze until tomorrow leaves that pick out of the check-in", async () => {
+  const db = await makeTestDb();
+  const kept = await createTodo(db, { title: "Call the clinic", dueDate: "2026-08-04" });
+  const putOff = await createTodo(db, { title: "Passport", dueDate: "2026-08-11" });
+  const pushes: PushPayload[] = [];
+  await runAssistantTick({
+    db,
+    now: EIGHT_AM,
+    tz: TZ,
+    plan: () =>
+      Promise.resolve({
+        ranks: [],
+        picks: [putOff.id, kept.id],
+        moves: [],
+        merges: [],
+        suggestComplete: [],
+        suggestDelete: [],
+      }),
+    send: () => Promise.resolve("sent" as const),
+    subscriptions: phones(),
+  });
+  await snoozeTodo(db, putOff.id, "2026-08-04", "08:00");
+  await runAssistantTick({
+    db,
+    now: NINE_PM,
+    tz: TZ,
+    plan: () => Promise.reject(new Error("check-in must not call the model")),
+    send: recordSend(pushes),
+    subscriptions: phones(),
+  });
+  expect(pushes[0]?.body).toBe("0 of 1 done. Call the clinic to tomorrow?");
+});
+
 test("Snooze moves a timed todo one hour later, and Tomorrow moves it to the next day", async () => {
   const db = await makeTestDb();
   const todo = await createTodo(db, {
