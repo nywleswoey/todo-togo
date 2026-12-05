@@ -1,9 +1,15 @@
 import type { Queryable } from "./db";
 
 /**
- * The single `todos` table. Status is a text column constrained by CHECK
- * (simpler migrations than a native pg enum); due_date is date-only; the raw
- * transcript rides along on voice-captured rows.
+ * Todos, proposals awaiting a tap, and Chrome push subscriptions.
+ *
+ * Status, priority and source are text columns constrained by CHECK (simpler
+ * migrations than a native pg enum). due_date and snoozed_until are date-only;
+ * time_of_day is HH:MM text so both drivers return the same string.
+ *
+ * CREATE TABLE IF NOT EXISTS does not add columns to a table that already
+ * exists, so each new column is also added with ALTER. That pair is safe to
+ * run again after a partial run.
  */
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS todos (
@@ -14,12 +20,89 @@ CREATE TABLE IF NOT EXISTS todos (
   due_date          date,
   source_transcript text,
   created_at        timestamptz NOT NULL DEFAULT now(),
-  updated_at        timestamptz NOT NULL DEFAULT now()
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  priority          text NOT NULL DEFAULT 'normal',
+  time_of_day       text,
+  snoozed_until     date,
+  source            text NOT NULL DEFAULT 'tap',
+  source_link       text,
+  CONSTRAINT todos_priority_check CHECK (priority IN ('high', 'normal', 'low')),
+  CONSTRAINT todos_time_of_day_check CHECK (
+    time_of_day IS NULL OR time_of_day ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+  ),
+  CONSTRAINT todos_source_check CHECK (
+    source IN ('voice', 'tap', 'email', 'chore', 'calendar', 'claude')
+  )
 );
 
 CREATE INDEX IF NOT EXISTS todos_open_sort
   ON todos (due_date ASC NULLS LAST, created_at DESC)
   WHERE status = 'open';
+
+-- Existing rows take normal: the assistant has not ranked them yet.
+ALTER TABLE todos ADD COLUMN IF NOT EXISTS priority text NOT NULL DEFAULT 'normal';
+ALTER TABLE todos DROP CONSTRAINT IF EXISTS todos_priority_check;
+ALTER TABLE todos ADD CONSTRAINT todos_priority_check
+  CHECK (priority IN ('high', 'normal', 'low'));
+
+ALTER TABLE todos ADD COLUMN IF NOT EXISTS time_of_day text;
+ALTER TABLE todos DROP CONSTRAINT IF EXISTS todos_time_of_day_check;
+ALTER TABLE todos ADD CONSTRAINT todos_time_of_day_check
+  CHECK (time_of_day IS NULL OR time_of_day ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$');
+
+ALTER TABLE todos ADD COLUMN IF NOT EXISTS snoozed_until date;
+
+-- Fill source only where it is still null, so a later apply does not retag a
+-- todo whose source was set after the column appeared.
+ALTER TABLE todos ADD COLUMN IF NOT EXISTS source text;
+UPDATE todos
+  SET source = CASE
+    WHEN source_transcript IS NOT NULL THEN 'voice'
+    ELSE 'tap'
+  END
+  WHERE source IS NULL;
+ALTER TABLE todos ALTER COLUMN source SET DEFAULT 'tap';
+ALTER TABLE todos ALTER COLUMN source SET NOT NULL;
+ALTER TABLE todos DROP CONSTRAINT IF EXISTS todos_source_check;
+ALTER TABLE todos ADD CONSTRAINT todos_source_check
+  CHECK (source IN ('voice', 'tap', 'email', 'chore', 'calendar', 'claude'));
+
+ALTER TABLE todos ADD COLUMN IF NOT EXISTS source_link text;
+
+-- One link back per source. Voice and tap rows leave source_link null.
+-- Created after the column add so an old table can be migrated.
+CREATE UNIQUE INDEX IF NOT EXISTS todos_source_link_key
+  ON todos (source, source_link)
+  WHERE source_link IS NOT NULL;
+
+-- A row is a proposal still awaiting a tap. Only complete and delete live
+-- here: ranking, moves and merges are applied directly, and done or delete
+-- waits for a tap.
+CREATE TABLE IF NOT EXISTS suggestions (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  todo_id     uuid NOT NULL REFERENCES todos (id) ON DELETE CASCADE,
+  kind        text NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT suggestions_todo_kind_unique UNIQUE (todo_id, kind)
+);
+
+ALTER TABLE suggestions DROP CONSTRAINT IF EXISTS suggestions_kind_check;
+ALTER TABLE suggestions ADD CONSTRAINT suggestions_kind_check
+  CHECK (kind IN ('complete', 'delete'));
+
+-- Chrome's PushSubscription JSON: endpoint plus the two keys. expiration_ms
+-- is the Push API epoch, or null when the browser omits it.
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  endpoint       text NOT NULL UNIQUE,
+  p256dh         text NOT NULL,
+  auth           text NOT NULL,
+  expiration_ms  bigint,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT push_subscriptions_keys_check CHECK (
+    length(p256dh) > 0 AND length(auth) > 0 AND length(endpoint) > 0
+  )
+);
 `;
 
 /**
