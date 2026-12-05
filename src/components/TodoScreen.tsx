@@ -157,6 +157,11 @@ export default function TodoScreen() {
         status: "open",
         dueDate: null,
         sourceTranscript: null,
+        priority: "normal",
+        timeOfDay: null,
+        snoozedUntil: null,
+        source: "tap",
+        sourceLink: null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       } satisfies Todo);
