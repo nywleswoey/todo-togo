@@ -47,7 +47,8 @@ test("a missing or wrong bearer writes nothing, and the matching bearer runs the
     new Request("http://test/api/sources/sync", { method: "POST" }),
   );
   expect(missing.status).toBe(401);
-  expect(await listBySource(db, "chore")).toHaveLength(1);
+  expect(await listBySource(db, "calendar")).toHaveLength(0);
+  expect((await listBySource(db, "chore"))[0].status).toBe("done");
 
   const rejected = await POST(
     new Request("http://test/api/sources/sync", {
