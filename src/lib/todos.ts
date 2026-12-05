@@ -1,6 +1,6 @@
 import "server-only";
 import type { Queryable } from "./db";
-import type { Todo, TodoPriority, TodoSource } from "./types";
+import type { Recurrence, Todo, TodoPriority, TodoSource } from "./types";
 
 /**
  * Data access for the `todos` table. Every read casts date/timestamp columns to
@@ -19,6 +19,11 @@ const COLS = `
   snoozed_until::text     AS snoozed_until,
   source,
   source_link,
+  source_detail,
+  recurrence_freq,
+  recurrence_weekday,
+  recurrence_month,
+  recurrence_day,
   created_at::text        AS created_at,
   updated_at::text        AS updated_at
 `;
@@ -34,8 +39,63 @@ interface Row {
   snoozed_until: string | null;
   source: TodoSource;
   source_link: string | null;
+  source_detail: string | null;
+  recurrence_freq: Recurrence["freq"] | null;
+  recurrence_weekday: number | null;
+  recurrence_month: number | null;
+  recurrence_day: number | null;
   created_at: string;
   updated_at: string;
+}
+
+function recurrenceFrom(row: Row): Recurrence | null {
+  switch (row.recurrence_freq) {
+    case "daily":
+      return { freq: "daily" };
+    case "weekly":
+      return { freq: "weekly", weekday: row.recurrence_weekday ?? 0 };
+    case "monthly":
+      return { freq: "monthly", day: row.recurrence_day ?? 1 };
+    case "yearly":
+      return {
+        freq: "yearly",
+        month: row.recurrence_month ?? 1,
+        day: row.recurrence_day ?? 1,
+      };
+    default:
+      return null;
+  }
+}
+
+function recurrenceColumns(recurrence: Recurrence | null | undefined): {
+  freq: string | null;
+  weekday: number | null;
+  month: number | null;
+  day: number | null;
+} {
+  if (!recurrence) {
+    return { freq: null, weekday: null, month: null, day: null };
+  }
+  switch (recurrence.freq) {
+    case "daily":
+      return { freq: "daily", weekday: null, month: null, day: null };
+    case "weekly":
+      return {
+        freq: "weekly",
+        weekday: recurrence.weekday,
+        month: null,
+        day: null,
+      };
+    case "monthly":
+      return { freq: "monthly", weekday: null, month: null, day: recurrence.day };
+    case "yearly":
+      return {
+        freq: "yearly",
+        weekday: null,
+        month: recurrence.month,
+        day: recurrence.day,
+      };
+  }
 }
 
 function toTodo(row: Row): Todo {
@@ -50,6 +110,8 @@ function toTodo(row: Row): Todo {
     snoozedUntil: row.snoozed_until,
     source: row.source,
     sourceLink: row.source_link,
+    sourceDetail: row.source_detail,
+    recurrence: recurrenceFrom(row),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -90,6 +152,8 @@ export interface CreateTodoInput {
   /** Defaults to voice when a transcript is present, otherwise tap. */
   source?: TodoSource;
   sourceLink?: string | null;
+  sourceDetail?: string | null;
+  recurrence?: Recurrence | null;
 }
 
 export async function createTodo(
@@ -98,14 +162,18 @@ export async function createTodo(
 ): Promise<Todo> {
   const source =
     input.source ?? (input.sourceTranscript ? "voice" : "tap");
+  const recurrence = recurrenceColumns(input.recurrence);
   const { rows } = await db.query<Row>(
     `INSERT INTO todos (
        id, title, due_date, source_transcript,
-       priority, time_of_day, snoozed_until, source, source_link
+       priority, time_of_day, snoozed_until, source, source_link,
+       source_detail, recurrence_freq, recurrence_weekday,
+       recurrence_month, recurrence_day
      )
      VALUES (
        COALESCE($1, gen_random_uuid()), $2, $3, $4,
-       COALESCE($5, 'normal'), $6, $7, $8, $9
+       COALESCE($5, 'normal'), $6, $7, $8, $9,
+       $10, $11, $12, $13, $14
      )
      RETURNING ${COLS}`,
     [
@@ -118,9 +186,37 @@ export async function createTodo(
       input.snoozedUntil ?? null,
       source,
       blankToNull(input.sourceLink),
+      blankToNull(input.sourceDetail),
+      recurrence.freq,
+      recurrence.weekday,
+      recurrence.month,
+      recurrence.day,
     ],
   );
   return toTodo(rows[0]);
+}
+
+export async function findBySourceLink(
+  db: Queryable,
+  source: TodoSource,
+  sourceLink: string,
+): Promise<Todo | null> {
+  const { rows } = await db.query<Row>(
+    `SELECT ${COLS} FROM todos WHERE source = $1 AND source_link = $2`,
+    [source, sourceLink],
+  );
+  return rows[0] ? toTodo(rows[0]) : null;
+}
+
+export async function listBySource(
+  db: Queryable,
+  source: TodoSource,
+): Promise<Todo[]> {
+  const { rows } = await db.query<Row>(
+    `SELECT ${COLS} FROM todos WHERE source = $1 ORDER BY created_at ASC`,
+    [source],
+  );
+  return rows.map(toTodo);
 }
 
 export interface UpdateTodoInput {
@@ -128,6 +224,7 @@ export interface UpdateTodoInput {
   dueDate?: string | null;
   timeOfDay?: string | null;
   snoozedUntil?: string | null;
+  sourceDetail?: string | null;
 }
 
 /** Patch the provided fields. Priority stays on setPriority. */
@@ -153,6 +250,10 @@ export async function updateTodo(
   if (input.snoozedUntil !== undefined) {
     params.push(input.snoozedUntil);
     sets.push(`snoozed_until = $${params.length}`);
+  }
+  if (input.sourceDetail !== undefined) {
+    params.push(blankToNull(input.sourceDetail));
+    sets.push(`source_detail = $${params.length}`);
   }
   if (sets.length === 0) return getTodo(db, id);
   params.push(id);
@@ -191,6 +292,21 @@ export async function setStatus(
      WHERE id = $2
      RETURNING ${COLS}`,
     [status, id],
+  );
+  return rows[0] ? toTodo(rows[0]) : null;
+}
+
+/** Open a done chore on its next due date. One statement, so a partial run cannot leave it open on the old date. */
+export async function reopenOn(
+  db: Queryable,
+  id: string,
+  dueDate: string,
+): Promise<Todo | null> {
+  const { rows } = await db.query<Row>(
+    `UPDATE todos SET status = 'open', due_date = $1, updated_at = now()
+     WHERE id = $2
+     RETURNING ${COLS}`,
+    [dueDate, id],
   );
   return rows[0] ? toTodo(rows[0]) : null;
 }

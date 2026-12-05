@@ -9,7 +9,8 @@ export default defineConfig({
     // hook. Running the files in parallel puts enough pressure on a loaded
     // machine that startup alone approaches the 5s default, which showed up as
     // tests timing out in the full run while passing in isolation. These are
-    // ceilings for a hung test, not expected durations.
+    // ceilings for a hung test, not expected durations. On a loaded machine,
+    // pass --no-file-parallelism instead of changing this file.
     testTimeout: 30_000,
     hookTimeout: 30_000,
   },

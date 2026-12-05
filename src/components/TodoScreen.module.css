@@ -7,11 +7,26 @@
 }
 
 .header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   padding: calc(var(--safe-top) + 16px) 20px 12px;
   font-size: 24px;
   font-weight: 700;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
+}
+
+.calendarLink {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.calendarError {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--danger);
 }
 
 .list {
@@ -67,6 +82,14 @@
 .title {
   font-size: 16px;
   color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.detail {
+  font-size: 13px;
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

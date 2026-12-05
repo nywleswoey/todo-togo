@@ -19,6 +19,13 @@ export type TodoSource =
 /** A proposal that stays until it is tapped. Ranking, moves and merges are not proposals. */
 export type SuggestionKind = "complete" | "delete";
 
+/** A chore schedule. weekday is 0=Sunday .. 6=Saturday. day is the day of the month. */
+export type Recurrence =
+  | { freq: "daily" }
+  | { freq: "weekly"; weekday: number }
+  | { freq: "monthly"; day: number }
+  | { freq: "yearly"; month: number; day: number };
+
 export interface Todo {
   id: string;
   title: string;
@@ -35,6 +42,10 @@ export interface Todo {
   source: TodoSource;
   /** Stable id or URL of the email, event or other row this todo came from. */
   sourceLink: string | null;
+  /** Sender and one-line reason for an email todo. Null for other sources. */
+  sourceDetail: string | null;
+  /** Set only for a chore that comes back on a schedule. */
+  recurrence: Recurrence | null;
   createdAt: string;
   updatedAt: string;
 }

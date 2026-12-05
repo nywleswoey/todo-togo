@@ -162,6 +162,8 @@ export default function TodoScreen() {
         snoozedUntil: null,
         source: "tap",
         sourceLink: null,
+        sourceDetail: null,
+        recurrence: null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       } satisfies Todo);
@@ -279,7 +281,10 @@ export default function TodoScreen() {
 
   return (
     <div className={styles.screen}>
-      <header className={styles.header}>Togo</header>
+      <header className={styles.header}>
+        <div>Togo</div>
+        <CalendarConnect />
+      </header>
       <main className={styles.list}>
         {loading ? null : todos.length === 0 ? (
           <p className={styles.empty}>Nothing left to do.</p>
@@ -385,9 +390,80 @@ function TodoRow({
       />
       <button className={styles.rowBody} onClick={onEdit}>
         <span className={styles.title}>{todo.title}</span>
+        {todo.sourceDetail && (
+          <span className={styles.detail}>{todo.sourceDetail}</span>
+        )}
         <DueBadge todo={todo} />
       </button>
     </div>
+  );
+}
+
+function isCalendarStatus(
+  value: unknown,
+): value is {
+  connected: boolean;
+  accountEmail: string | null;
+  lastError: string | null;
+} {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as {
+    connected?: unknown;
+    accountEmail?: unknown;
+    lastError?: unknown;
+  };
+  return (
+    typeof record.connected === "boolean" &&
+    (record.accountEmail === null || typeof record.accountEmail === "string") &&
+    (record.lastError === null || typeof record.lastError === "string")
+  );
+}
+
+function CalendarConnect() {
+  const [flag] = useState(() =>
+    typeof window === "undefined"
+      ? null
+      : new URLSearchParams(window.location.search).get("calendar"),
+  );
+  const [account, setAccount] = useState<string | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/calendar/status")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: unknown) => {
+        if (cancelled || !isCalendarStatus(body)) return;
+        setSyncError(body.lastError);
+        if (!body.connected) return;
+        setConnected(true);
+        setAccount(body.accountEmail);
+      })
+      .catch(() => {
+        if (!cancelled) setConnected(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const label =
+    flag === "unconfigured" && !connected
+      ? "Calendar sign-in is not set up yet"
+      : connected
+        ? account
+          ? `Calendar connected as ${account}`
+          : "Calendar connected"
+        : "Connect Google Calendar";
+
+  return (
+    <>
+      <a className={styles.calendarLink} href="/api/calendar/connect">
+        {label}
+      </a>
+      {syncError && <span className={styles.calendarError}>{syncError}</span>}
+    </>
   );
 }
 

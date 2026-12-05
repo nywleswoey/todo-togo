@@ -2,7 +2,12 @@ import "server-only";
 import type { Queryable } from "./db";
 import type { Candidate, IntentResult } from "./intent";
 import type { CaptureResponse } from "./capture-result";
-import { createTodo, listOpen } from "./todos";
+import { createTodo, findBySourceLink, listOpen } from "./todos";
+import { firstOnOrAfter } from "./sources/recurrence";
+
+function choreLink(title: string): string {
+  return `chore:${title.trim().toLowerCase().replace(/\s+/g, " ")}`;
+}
 
 /**
  * Apply an interpreted intent to the database and produce the client payload.
@@ -16,10 +21,28 @@ import { createTodo, listOpen } from "./todos";
 export async function processCapture(
   db: Queryable,
   intent: IntentResult,
+  today: string,
 ): Promise<CaptureResponse> {
   if (intent.intent === "capture") {
     const created = [];
     for (const c of intent.captures) {
+      if (c.recurrence) {
+        const link = choreLink(c.title);
+        const existing = await findBySourceLink(db, "chore", link);
+        if (existing) continue;
+        const recurrence = c.recurrence;
+        created.push(
+          await createTodo(db, {
+            title: c.title,
+            dueDate: firstOnOrAfter(recurrence, today),
+            sourceTranscript: intent.transcript,
+            source: "chore",
+            sourceLink: link,
+            recurrence,
+          }),
+        );
+        continue;
+      }
       created.push(
         await createTodo(db, {
           title: c.title,

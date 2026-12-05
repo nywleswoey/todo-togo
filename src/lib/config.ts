@@ -20,6 +20,11 @@ function optional(name: string, fallback: string): string {
   return value && value.trim() ? value.trim() : fallback;
 }
 
+function optionalOrNull(name: string): string | null {
+  const value = process.env[name];
+  return value && value.trim() ? value.trim() : null;
+}
+
 export const config = {
   get databaseUrl() {
     return required("DATABASE_URL");
@@ -48,6 +53,16 @@ export const config = {
   /** Timezone used to resolve spoken relative dates to an absolute date. */
   get serverTz() {
     return optional("SERVER_TZ", "America/New_York");
+  },
+  get googleClientId() {
+    return optionalOrNull("GOOGLE_CLIENT_ID");
+  },
+  get googleClientSecret() {
+    return optionalOrNull("GOOGLE_CLIENT_SECRET");
+  },
+  /** Bearer for POST /api/sources/sync. Empty writes nothing. */
+  get assistantCronSecret() {
+    return optional("ASSISTANT_CRON_SECRET", "");
   },
   // The self-confirm delay is a client-side build-tune — see SELF_CONFIRM_MS in
   // src/lib/drafts.ts (NEXT_PUBLIC_SELF_CONFIRM_MS), not read on the server.

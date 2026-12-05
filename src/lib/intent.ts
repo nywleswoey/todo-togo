@@ -1,3 +1,5 @@
+import type { Recurrence } from "./types";
+
 /**
  * The audio→intent contract Gemini returns in a single call, plus a defensive
  * parser that normalizes whatever the model hands back into a known shape.
@@ -11,6 +13,8 @@ interface Capture {
   title: string;
   /** Date-only, absolute `YYYY-MM-DD`, or null. Resolved by the model. */
   due_date: string | null;
+  /** Set when the utterance is a chore that comes back on a schedule. */
+  recurrence?: Recurrence | null;
 }
 
 export interface Candidate {
@@ -45,13 +49,39 @@ function normDueDate(v: unknown): string | null {
   return typeof v === "string" && DATE_RE.test(v) ? v : null;
 }
 
+function inRange(value: unknown, min: number, max: number): number | null {
+  if (typeof value !== "number" || !Number.isInteger(value)) return null;
+  if (value < min || value > max) return null;
+  return value;
+}
+
+function normRecurrence(raw: unknown): Recurrence | null {
+  if (!raw || typeof raw !== "object") return null;
+  const item = raw as Record<string, unknown>;
+  const freq = item.recurrence_freq;
+  const day = inRange(item.recurrence_day, 1, 31);
+  const weekday = inRange(item.recurrence_weekday, 0, 6);
+  const month = inRange(item.recurrence_month, 1, 12);
+  if (freq === "daily") return { freq: "daily" };
+  if (freq === "weekly" && weekday !== null) return { freq: "weekly", weekday };
+  if (freq === "monthly" && day !== null) return { freq: "monthly", day };
+  if (freq === "yearly" && month !== null && day !== null) {
+    return { freq: "yearly", month, day };
+  }
+  return null;
+}
+
 function normCaptures(v: unknown): Capture[] {
   if (!Array.isArray(v)) return [];
   const out: Capture[] = [];
   for (const item of v) {
     const title = asString((item as Capture)?.title).trim();
     if (!title) continue;
-    out.push({ title, due_date: normDueDate((item as Capture)?.due_date) });
+    out.push({
+      title,
+      due_date: normDueDate((item as Capture)?.due_date),
+      recurrence: normRecurrence(item),
+    });
   }
   return out;
 }

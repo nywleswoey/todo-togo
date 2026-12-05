@@ -9,15 +9,38 @@ function parseDateOnly(s: string): Date {
   return new Date(y, m - 1, d, 12, 0, 0, 0);
 }
 
-/** Today's `YYYY-MM-DD` in a specific IANA timezone (server-side date resolution). */
-export function todayInTz(tz: string): string {
-  // en-CA formats as YYYY-MM-DD.
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: tz,
+/** Date and time of an instant in an IANA timezone. */
+export function zonedClock(
+  instant: Date,
+  timeZone: string,
+): { date: string; time: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(new Date());
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(instant);
+  const get = (type: string) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  // Intl can emit hour 24 for midnight even with hourCycle h23.
+  const hour = get("hour") === "24" ? "00" : get("hour").padStart(2, "0");
+  return {
+    date: `${get("year")}-${get("month")}-${get("day")}`,
+    time: `${hour}:${get("minute").padStart(2, "0")}`,
+  };
+}
+
+/** Today's `YYYY-MM-DD` in a specific IANA timezone (server-side date resolution). */
+export function todayInTz(tz: string): string {
+  return zonedClock(new Date(), tz).date;
+}
+
+/** Current `HH:MM` in a specific IANA timezone. */
+export function nowInTz(tz: string): string {
+  return zonedClock(new Date(), tz).time;
 }
 
 /** Today's `YYYY-MM-DD` in the browser's local timezone. */

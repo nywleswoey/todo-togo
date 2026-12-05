@@ -34,6 +34,12 @@ Classify the utterance into exactly ONE intent:
 - "capture": the user is stating one or more things to do. Split a multi-task
   utterance (e.g. "buy milk and call the dentist tomorrow") into separate
   entries in "captures", each a clean title plus its due_date (or null).
+  A chore that should come back on a schedule is still a capture. For
+  "pay rent on the 1st", "every Monday", "every day" or "every year on March 3",
+  set recurrence_freq to monthly, weekly, daily or yearly. Set recurrence_day
+  (1-31), recurrence_weekday (0=Sunday through 6=Saturday) and recurrence_month
+  (1-12) only for the frequency that needs them. Leave all three null for a
+  one-off task. The app computes the next date, so due_date may be null.
 - "command": the user wants to complete/finish an existing todo. Match against
   the open todos below and return the matching ids in "command.candidates",
   ranked best-first, at most 3. Mark each "high" or "low" confidence. If nothing
