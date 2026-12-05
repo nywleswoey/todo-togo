@@ -25,11 +25,13 @@ export async function middleware(req: NextRequest) {
   }
 }
 
+const BEARER_GATED_PATHS = new Set(["/api/sources/sync", "/api/assistant/tick"]);
+
 async function gate(req: NextRequest): Promise<NextResponse> {
   const { pathname } = req.nextUrl;
-  // The 15-minute sync has no PIN session. The route checks its own bearer
-  // and writes nothing when that bearer is missing or wrong.
-  if (pathname === "/api/sources/sync") return NextResponse.next();
+  // The 15-minute jobs have no PIN session. Each route checks its own bearer
+  // and does nothing when that bearer is missing or wrong.
+  if (BEARER_GATED_PATHS.has(pathname)) return NextResponse.next();
 
   // The PostHog reverse proxy is not part of the app: it must stay reachable
   // before a session exists (login-page events), and the session cookie must
@@ -38,11 +40,6 @@ async function gate(req: NextRequest): Promise<NextResponse> {
     const headers = new Headers(req.headers);
     headers.delete("cookie");
     return NextResponse.next({ request: { headers } });
-  }
-
-  // The 15-minute job has no PIN session. The route checks its own bearer secret.
-  if (pathname === "/api/assistant/tick") {
-    return NextResponse.next();
   }
 
   const token = req.cookies.get(SESSION_COOKIE)?.value;

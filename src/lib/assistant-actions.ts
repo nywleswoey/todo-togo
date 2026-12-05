@@ -3,7 +3,8 @@ import { addDays, addMinutes } from "./date";
 import type { Queryable } from "./db";
 import { removePick } from "./assistant-store";
 import { getSuggestion, removeSuggestion } from "./suggestions";
-import { deleteTodo, getTodo, setStatus, updateTodo, type UpdateTodoInput } from "./todos";
+import { changeTodoStatus } from "./todo-status";
+import { deleteTodo, getTodo, updateTodo, type UpdateTodoInput } from "./todos";
 import type { Todo } from "./types";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -73,7 +74,8 @@ async function putOffToday(
 
 /**
  * A proposal applies only on this tap. Complete marks done. Delete removes the
- * row. The proposal is removed either way so it cannot apply twice.
+ * row. The proposal is removed either way so it cannot apply twice. A failed
+ * inbox-zero write throws and keeps the proposal open for another tap.
  */
 export async function acceptSuggestion(
   db: Queryable,
@@ -83,7 +85,7 @@ export async function acceptSuggestion(
   if (!suggestion) return null;
   const todo =
     suggestion.kind === "complete"
-      ? await setStatus(db, suggestion.todoId, "done")
+      ? await changeTodoStatus(db, suggestion.todoId, "done")
       : null;
   if (suggestion.kind === "delete") {
     await deleteTodo(db, suggestion.todoId);

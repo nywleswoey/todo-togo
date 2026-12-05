@@ -43,7 +43,7 @@ export function nowInTz(tz: string): string {
   return zonedClock(new Date(), tz).time;
 }
 
-/** Add days to a date-only value. Arithmetic is on the calendar date, not a timezone. */
+/** Add days to a `YYYY-MM-DD` date. Date-only, so timezone offsets cannot shift the day. */
 export function addDays(date: string, days: number): string {
   const [year, month, day] = date.split("-").map(Number);
   const utc = new Date(Date.UTC(year, month - 1, day + days));

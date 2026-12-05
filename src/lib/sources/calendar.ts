@@ -6,7 +6,7 @@ import {
   updateTodo,
 } from "../todos";
 import type { Todo } from "../types";
-import { addDays } from "./recurrence";
+import { addDays } from "../date";
 
 /** An event titled this way is a task. Anything else is an appointment. */
 const TASK_TITLE = /^todo:\s*/i;

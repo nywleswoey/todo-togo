@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { acceptSuggestion } from "@/lib/assistant-actions";
 import { getDb } from "@/lib/db";
+import { StatusChangeError } from "@/lib/todo-status";
 import { getSuggestion } from "@/lib/suggestions";
 import { getTodo } from "@/lib/todos";
 
@@ -16,7 +17,14 @@ export async function POST(
   const db = getDb();
   const suggestion = await getSuggestion(db, id);
   if (!suggestion) return NextResponse.json({ error: "not found" }, { status: 404 });
-  await acceptSuggestion(db, id);
+  try {
+    await acceptSuggestion(db, id);
+  } catch (err) {
+    if (err instanceof StatusChangeError) {
+      return NextResponse.json({ error: err.message }, { status: err.httpStatus });
+    }
+    throw err;
+  }
   const todo = await getTodo(db, suggestion.todoId);
   return NextResponse.json({ ok: true, todo });
 }

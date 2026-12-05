@@ -1,11 +1,5 @@
+import { addDays } from "../date";
 import type { Recurrence } from "../types";
-
-/** Add days to a `YYYY-MM-DD` date. Date-only, so timezone offsets cannot shift the day. */
-export function addDays(date: string, days: number): string {
-  const [year, month, day] = date.split("-").map(Number);
-  const utc = new Date(Date.UTC(year, month - 1, day + days));
-  return utc.toISOString().slice(0, 10);
-}
 
 function lastDayOfMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
