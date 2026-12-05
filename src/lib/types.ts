@@ -65,5 +65,20 @@ export interface PushSubscription {
   auth: string;
   /** Epoch milliseconds, or null when the browser omits expirationTime. */
   expirationTime: number | null;
+  /** Notification.maxActions at subscribe time, or null when the phone did not say. */
+  maxActions: number | null;
   createdAt: string;
+}
+
+export type AssistantDeliveryKind = "brief" | "nudge" | "checkin";
+
+/** JSON body of a Web Push. The service worker shows it; it does not decide policy. */
+export interface PushPayload {
+  kind: AssistantDeliveryKind;
+  title: string;
+  body: string;
+  url: "/today";
+  todoId?: string;
+  /** Set only on a nudge whose phone can show two buttons. */
+  actions?: Array<"done" | "snooze">;
 }

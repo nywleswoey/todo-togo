@@ -39,6 +39,11 @@ async function gate(req: NextRequest): Promise<NextResponse> {
     return NextResponse.next({ request: { headers } });
   }
 
+  // The 15-minute job has no PIN session. The route checks its own bearer secret.
+  if (pathname === "/api/assistant/tick") {
+    return NextResponse.next();
+  }
+
   const token = req.cookies.get(SESSION_COOKIE)?.value;
   const ok = await isValidSession(token, process.env.APP_PIN);
   if (ok) return NextResponse.next();
@@ -55,6 +60,6 @@ async function gate(req: NextRequest): Promise<NextResponse> {
 export const config = {
   matcher: [
     // Everything except the login page, the auth endpoint, and static assets.
-    "/((?!login|api/auth|_next/static|_next/image|favicon.ico|icons/|manifest.webmanifest).*)",
+    "/((?!login|api/auth|sw.js|_next/static|_next/image|favicon.ico|icons/|manifest.webmanifest).*)",
   ],
 };

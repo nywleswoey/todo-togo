@@ -1,0 +1,32 @@
+name: Assistant tick
+
+# Vercel's free plan runs a cron once a day. This schedule is every 15 minutes
+# so a timed nudge is not left until the next morning. The route decides
+# whether the tick is the brief, a nudge, or the check-in.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: assistant-tick
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run the assistant tick
+        env:
+          APP_URL: ${{ secrets.ASSISTANT_APP_URL }}
+          CRON_SECRET: ${{ secrets.ASSISTANT_CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "ASSISTANT_APP_URL and ASSISTANT_CRON_SECRET are not set, so this run does not call the app."
+            exit 0
+          fi
+          curl --fail-with-body -sS -X POST "${APP_URL%/}/api/assistant/tick" \
+            -H "Authorization: Bearer ${CRON_SECRET}"

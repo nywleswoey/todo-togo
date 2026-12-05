@@ -50,9 +50,27 @@ export const config = {
   get geminiThinkingLevel() {
     return optional("GEMINI_THINKING_LEVEL", "MINIMAL");
   },
-  /** Timezone used to resolve spoken relative dates to an absolute date. */
+  /**
+   * Timezone for spoken dates and for the 8:00 brief and 21:00 check-in.
+   * Asia/Singapore is the default because those times were chosen for that zone.
+   * A host value still wins when one is set.
+   */
   get serverTz() {
-    return optional("SERVER_TZ", "America/New_York");
+    return optional("SERVER_TZ", "Asia/Singapore");
+  },
+  /** Bearer secret for the 15-minute assistant tick. Empty disables the route. */
+  get assistantCronSecret() {
+    return optional("ASSISTANT_CRON_SECRET", "");
+  },
+  get vapidPublicKey() {
+    return optional("VAPID_PUBLIC_KEY", "");
+  },
+  get vapidPrivateKey() {
+    return optional("VAPID_PRIVATE_KEY", "");
+  },
+  /** mailto: or https URL required by the Web Push protocol. */
+  get vapidSubject() {
+    return optional("VAPID_SUBJECT", "mailto:todo-togo@localhost");
   },
   get googleClientId() {
     return optionalOrNull("GOOGLE_CLIENT_ID");

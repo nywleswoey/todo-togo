@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useReducer, useRef, useState } from "react";
 import posthog from "posthog-js";
 import type { Todo } from "@/lib/types";
@@ -23,6 +24,7 @@ import { decideCompletionUi, type CompletionDecision } from "@/lib/completion";
 import type { Candidate } from "@/lib/intent";
 import CompletionSheet from "./CompletionSheet";
 import ListeningOverlay from "./ListeningOverlay";
+import RemindersButton from "./RemindersButton";
 import Toast, { type ToastAction } from "./Toast";
 import styles from "./TodoScreen.module.css";
 
@@ -282,9 +284,15 @@ export default function TodoScreen() {
   return (
     <div className={styles.screen}>
       <header className={styles.header}>
-        <div>Togo</div>
+        <div className={styles.headerTop}>
+          <span>Togo</span>
+          <Link className={styles.todayLink} href="/today">
+            Today
+          </Link>
+        </div>
         <CalendarConnect />
       </header>
+      <RemindersButton />
       <main className={styles.list}>
         {loading ? null : todos.length === 0 ? (
           <p className={styles.empty}>Nothing left to do.</p>

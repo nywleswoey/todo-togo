@@ -2,7 +2,8 @@ import type { Queryable } from "./db";
 
 /**
  * Todos, proposals awaiting a tap, Chrome push subscriptions, and the
- * single Google Calendar grant.
+ * single Google Calendar grant, and the assistant's sent briefs, nudges,
+ * check-ins and morning picks.
  *
  * Status, priority and source are text columns constrained by CHECK (simpler
  * migrations than a native pg enum). due_date and snoozed_until are date-only;
@@ -115,6 +116,8 @@ ALTER TABLE suggestions ADD CONSTRAINT suggestions_kind_check
 
 -- Chrome's PushSubscription JSON: endpoint plus the two keys. expiration_ms
 -- is the Push API epoch, or null when the browser omits it.
+-- max_actions is Notification.maxActions reported at subscribe time. Null means
+-- the phone did not say, so a nudge still offers Done and Snooze.
 CREATE TABLE IF NOT EXISTS push_subscriptions (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   endpoint       text NOT NULL UNIQUE,
@@ -141,6 +144,30 @@ CREATE TABLE IF NOT EXISTS calendar_grant (
 CREATE TABLE IF NOT EXISTS sync_state (
   id         smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   last_error text
+);
+
+ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS max_actions integer;
+ALTER TABLE push_subscriptions DROP CONSTRAINT IF EXISTS push_subscriptions_max_actions_check;
+ALTER TABLE push_subscriptions ADD CONSTRAINT push_subscriptions_max_actions_check
+  CHECK (max_actions IS NULL OR max_actions >= 0);
+
+-- One row per sent brief, nudge or check-in. A second tick in the same window
+-- inserts nothing and sends nothing, so the 15-minute job is safe to run again.
+CREATE TABLE IF NOT EXISTS assistant_deliveries (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  run_key    text NOT NULL UNIQUE,
+  kind       text NOT NULL CHECK (kind IN ('brief', 'nudge', 'checkin')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- The morning pass's picks, so the 9:00 PM check-in can say "2 of 3 done"
+-- after some of them have been marked done.
+CREATE TABLE IF NOT EXISTS assistant_picks (
+  day       date NOT NULL,
+  todo_id   uuid NOT NULL REFERENCES todos (id) ON DELETE CASCADE,
+  position  smallint NOT NULL CHECK (position >= 1 AND position <= 3),
+  PRIMARY KEY (day, todo_id),
+  UNIQUE (day, position)
 );
 `;
 

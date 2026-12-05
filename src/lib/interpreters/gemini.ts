@@ -64,7 +64,7 @@ const THINKING_LEVELS = Object.values(ThinkingLevel).filter(
  * GEMINI_THINKING_LEVEL, resolved against the SDK enum so a typo fails here
  * naming the accepted values instead of as an opaque 400 from Google.
  */
-function thinkingLevel(): ThinkingLevel {
+export function thinkingLevel(): ThinkingLevel {
   const raw = config.geminiThinkingLevel;
   const level = THINKING_LEVELS.find((l) => l === raw.toUpperCase());
   if (!level) {

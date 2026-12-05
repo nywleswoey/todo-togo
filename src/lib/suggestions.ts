@@ -49,3 +49,18 @@ export async function listSuggestions(db: Queryable): Promise<Suggestion[]> {
   );
   return rows.map(toSuggestion);
 }
+
+export async function getSuggestion(
+  db: Queryable,
+  id: string,
+): Promise<Suggestion | null> {
+  const { rows } = await db.query<Row>(
+    `SELECT ${COLS} FROM suggestions WHERE id = $1`,
+    [id],
+  );
+  return rows[0] ? toSuggestion(rows[0]) : null;
+}
+
+export async function removeSuggestion(db: Queryable, id: string): Promise<void> {
+  await db.query(`DELETE FROM suggestions WHERE id = $1`, [id]);
+}
