@@ -6,6 +6,7 @@ import { syncChores } from "./chores";
 
 /**
  * Intent: the task goal. A chore said once by voice comes back on its schedule.
+ * Saying it again must not return the saved chore as a new draft.
  */
 
 afterEach(() => resetDb());
@@ -21,17 +22,12 @@ test("pay rent on the 1st is one chore and opens again on the next 1st", async (
         {
           title: "Pay rent",
           due_date: null,
-          recurrence: {
-            freq: "monthly",
-            day: 1,
-            weekday: null,
-            month: null,
-          },
+          recurrence: { freq: "monthly", day: 1 },
         },
       ],
       command: null,
     },
-    { today: "2026-12-05" },
+    "2026-12-05",
   );
   expect(spoken.created).toHaveLength(1);
   expect(spoken.created[0]).toMatchObject({
@@ -43,7 +39,7 @@ test("pay rent on the 1st is one chore and opens again on the next 1st", async (
     recurrence: { freq: "monthly", day: 1 },
   });
 
-  await processCapture(
+  const again = await processCapture(
     db,
     {
       intent: "capture",
@@ -52,13 +48,14 @@ test("pay rent on the 1st is one chore and opens again on the next 1st", async (
         {
           title: "Pay rent",
           due_date: null,
-          recurrence: { freq: "monthly", day: 1, weekday: null, month: null },
+          recurrence: { freq: "monthly", day: 1 },
         },
       ],
       command: null,
     },
-    { today: "2026-12-06" },
+    "2026-12-06",
   );
+  expect(again.created).toEqual([]);
   expect(await listBySource(db, "chore")).toHaveLength(1);
 
   await setStatus(db, spoken.created[0].id, "done");
@@ -87,7 +84,7 @@ test("a one-off capture is not a chore and is not reopened", async () => {
       captures: [{ title: "Buy milk", due_date: "2026-12-06", recurrence: null }],
       command: null,
     },
-    { today: "2026-12-05" },
+    "2026-12-05",
   );
   const voice = await listBySource(db, "voice");
   expect(voice).toHaveLength(1);

@@ -2,9 +2,9 @@ import { afterEach, expect, test } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import { PATCH } from "@/app/api/todos/[id]/route";
 import { __setInboxDb } from "@/lib/db";
-import { getTodo, listOpen } from "@/lib/todos";
+import { getTodo, listOpen, setStatus } from "@/lib/todos";
 import { makeTestDb, resetDb } from "../../../test/db";
-import { syncEmail, writeGroupedDone } from "./inbox";
+import { syncEmail, writeGroupedDone, writeGroupedUndo } from "./inbox";
 
 /**
  * Intent: the task goal. Inbox-zero needs-attention items become linked todos,
@@ -114,6 +114,70 @@ test("Done in todo-togo writes the grouped inbox-zero patch, and Done there clos
 
   const again = await writeGroupedDone(inbox, "msg-2");
   expect(again).toEqual({ written: false, reason: "already-done" });
+
+  const undone = await PATCH(
+    new Request("http://test", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ status: "open" }),
+    }),
+    { params: Promise.resolve({ id: todo.id }) },
+  );
+  expect(undone.status).toBe(200);
+  expect((await getTodo(todos, todo.id))?.status).toBe("open");
+  const restored = await inbox.query<{
+    status: string;
+    previous_status: string | null;
+  }>(
+    `SELECT status, previous_status FROM items WHERE dedupe_key = 'msg-2'`,
+  );
+  expect(restored.rows.every((row) => row.status === "open")).toBe(true);
+  expect(restored.rows.every((row) => row.previous_status === null)).toBe(true);
+
+  await writeGroupedDone(inbox, "msg-2");
+  await setStatus(todos, todo.id, "done");
+  const failing = {
+    query: () => Promise.reject(new Error("inbox down")),
+  };
+  __setInboxDb(failing);
+  const failedUndo = await PATCH(
+    new Request("http://test", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ status: "open" }),
+    }),
+    { params: Promise.resolve({ id: todo.id }) },
+  );
+  expect(failedUndo.status).toBe(502);
+  expect((await getTodo(todos, todo.id))?.status).toBe("done");
+});
+
+test("Done still writes when one copy is already done and a sibling is open", async () => {
+  const todos = await makeTestDb();
+  const inbox = await itemsDb();
+  __setInboxDb(inbox);
+  await inbox.query(
+    `INSERT INTO items (dedupe_key, status, subject, updated_at)
+     VALUES
+       ('msg-mix', 'open', 'Invoice', '2026-12-05T00:00:00Z'),
+       ('msg-mix', 'done', 'Invoice', '2026-12-04T00:00:00Z')`,
+  );
+  await syncEmail(todos, inbox, NOW);
+  const todo = (await listOpen(todos))[0];
+  const patched = await PATCH(
+    new Request("http://test", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ status: "done" }),
+    }),
+    { params: Promise.resolve({ id: todo.id }) },
+  );
+  expect(patched.status).toBe(200);
+  const { rows } = await inbox.query<{ status: string }>(
+    `SELECT status FROM items WHERE dedupe_key = 'msg-mix'`,
+  );
+  expect(rows).toEqual([{ status: "done" }, { status: "done" }]);
+  expect(await writeGroupedUndo(inbox, "msg-mix")).toMatchObject({ written: true });
 });
 
 test("an inbox-zero Done closes the linked todo, and an undo reopens it", async () => {

@@ -56,7 +56,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const result = await processCapture(db, intent, { today });
+  const result = await processCapture(db, intent, today);
 
   captureServerEvent("voice_capture_processed", {
     intent: result.intent,

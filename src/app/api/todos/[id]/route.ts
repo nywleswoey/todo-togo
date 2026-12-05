@@ -3,7 +3,11 @@ import { getDb, getInboxDb } from "@/lib/db";
 import { deleteTodo, getTodo, setStatus, updateTodo } from "@/lib/todos";
 import type { TodoStatus } from "@/lib/types";
 import { captureServerEvent } from "@/lib/posthog-server";
-import { dedupeKeyFromLink, writeGroupedDone } from "@/lib/sources/inbox";
+import {
+  dedupeKeyFromLink,
+  writeGroupedDone,
+  writeGroupedUndo,
+} from "@/lib/sources/inbox";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -51,31 +55,41 @@ export async function PATCH(
     if (!isStatus(status)) {
       return NextResponse.json({ error: "invalid status" }, { status: 400 });
     }
-    if (status === "done") {
-      const current = await getTodo(db, id);
-      const dedupeKey = current?.sourceLink
-        ? dedupeKeyFromLink(current.sourceLink)
-        : null;
-      if (current?.source === "email" && dedupeKey) {
-        const inbox = getInboxDb();
-        if (!inbox) {
-          return NextResponse.json(
-            { error: "inbox-zero is not connected" },
-            { status: 503 },
-          );
+    const current = status === "done" || status === "open" ? await getTodo(db, id) : null;
+    const dedupeKey = current?.sourceLink
+      ? dedupeKeyFromLink(current.sourceLink)
+      : null;
+    const writingInbox =
+      current?.source === "email" &&
+      dedupeKey &&
+      (status === "done" || (status === "open" && current.status === "done"));
+    if (writingInbox && dedupeKey) {
+      const inbox = getInboxDb();
+      if (!inbox) {
+        return NextResponse.json(
+          { error: "inbox-zero is not connected" },
+          { status: 503 },
+        );
+      }
+      try {
+        if (status === "done") await writeGroupedDone(inbox, dedupeKey);
+        if (status === "open" && current.status === "done") {
+          await writeGroupedUndo(inbox, dedupeKey);
         }
-        try {
-          await writeGroupedDone(inbox, dedupeKey);
-        } catch (err) {
-          console.error(
-            "[todos] inbox-zero done write failed:",
-            err instanceof Error ? err.message : "unknown",
-          );
-          return NextResponse.json(
-            { error: "could not close the email" },
-            { status: 502 },
-          );
-        }
+      } catch (err) {
+        console.error(
+          "[todos] inbox-zero status write failed:",
+          err instanceof Error ? err.message : "unknown",
+        );
+        return NextResponse.json(
+          {
+            error:
+              status === "done"
+                ? "could not close the email"
+                : "could not restore the email",
+          },
+          { status: 502 },
+        );
       }
     }
     todo = await setStatus(db, id, status);

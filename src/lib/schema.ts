@@ -135,6 +135,13 @@ CREATE TABLE IF NOT EXISTS calendar_grant (
   account_email  text,
   connected_at   timestamptz NOT NULL DEFAULT now()
 );
+
+-- One row: the last scheduled sync's error, or null after a clean run.
+-- Shown on the calendar line. Never a token or a connection string.
+CREATE TABLE IF NOT EXISTS sync_state (
+  id         smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  last_error text
+);
 `;
 
 /**

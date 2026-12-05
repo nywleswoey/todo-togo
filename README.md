@@ -35,7 +35,7 @@ never add to it to hide a new violation.
 
 ## Outside sources
 
-A signed-in session can connect Google Calendar. The app reads the primary calendar of whichever account signs in, every 15 minutes, and never creates, edits or deletes events. An event whose title starts with `Todo:` becomes a task; moving that event moves the task. Every other event only gets a prep task. Needs-attention items from inbox-zero become linked tasks, and marking one done in either app closes both. A chore said once by voice, such as paying rent on the 1st, comes back on that schedule.
+A signed-in session can connect Google Calendar. The app reads the primary calendar of whichever account signs in, every 15 minutes, and never creates, edits or deletes events. An event whose title starts with `Todo:` becomes a task; moving that event moves the task. A one-off timed event gets a prep task one hour before, once that slot is within the next 7 days. Repeating, all-day and past events do not. If a sync fails, the calendar line shows the last error. Needs-attention items from inbox-zero become linked tasks, and marking one done in either app closes both. A chore said once by voice, such as paying rent on the 1st, comes back on that schedule.
 
 ## Analytics
 

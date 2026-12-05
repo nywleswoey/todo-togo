@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "vitest";
+import { listSuggestions } from "@/lib/suggestions";
 import { findBySourceLink, listBySource } from "@/lib/todos";
 import { makeTestDb, resetDb } from "../../../test/db";
 import { syncCalendar, type CalendarEvent } from "./calendar";
@@ -12,12 +13,15 @@ import { googleAuthorizeUrl, listPrimaryEvents } from "./google-calendar";
 
 afterEach(() => resetDb());
 
+const CLOCK = { today: "2026-12-05", now: "08:00" };
+
 function event(partial: Partial<CalendarEvent> & Pick<CalendarEvent, "id" | "title">): CalendarEvent {
   return {
     status: "confirmed",
     date: "2026-12-08",
     time: "15:00",
     declined: false,
+    recurring: false,
     ...partial,
   };
 }
@@ -30,7 +34,7 @@ test("Todo: events link and move, and other events only get a prep todo", async 
     event({ id: "gone", title: "Flight", status: "cancelled" }),
     event({ id: "word", title: "Todo list review", date: "2026-12-09", time: "11:00" }),
     event({ id: "no", title: "Standup", declined: true }),
-  ]);
+  ], CLOCK);
   expect(first).toEqual({ tasks: 1, preps: 2 });
 
   expect(await findBySourceLink(db, "calendar", "gcal:task-1")).toMatchObject({
@@ -57,7 +61,7 @@ test("Todo: events link and move, and other events only get a prep todo", async 
   const moved = await syncCalendar(db, [
     event({ id: "task-1", title: "Todo: buy oat milk", date: "2026-12-07", time: "11:00" }),
     event({ id: "appt-1", title: "Dentist", date: "2026-12-10", time: "00:30" }),
-  ]);
+  ], CLOCK);
   expect(moved).toEqual({ tasks: 0, preps: 0 });
   expect(await listBySource(db, "calendar")).toHaveLength(3);
   expect(await findBySourceLink(db, "calendar", "gcal:task-1")).toMatchObject({
@@ -69,6 +73,82 @@ test("Todo: events link and move, and other events only get a prep todo", async 
     dueDate: "2026-12-09",
     timeOfDay: "23:30",
   });
+});
+
+test("a cancelled or retitled event asks to delete the todo it no longer matches", async () => {
+  const db = await makeTestDb();
+  await syncCalendar(db, [
+    event({ id: "task-1", title: "Todo: buy milk" }),
+    event({ id: "appt-1", title: "Dentist" }),
+  ], CLOCK);
+  await syncCalendar(db, [
+    event({ id: "task-1", title: "Todo: buy milk", status: "cancelled" }),
+    event({ id: "appt-1", title: "Todo: dentist follow-up" }),
+  ], CLOCK);
+  const task = await findBySourceLink(db, "calendar", "gcal:task-1");
+  const prep = await findBySourceLink(db, "calendar", "gcal-prep:appt-1");
+  expect(task?.status).toBe("open");
+  expect(prep?.status).toBe("open");
+  const suggestions = await listSuggestions(db);
+  expect(suggestions).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ todoId: task?.id, kind: "delete" }),
+      expect.objectContaining({ todoId: prep?.id, kind: "delete" }),
+    ]),
+  );
+  expect(await findBySourceLink(db, "calendar", "gcal:appt-1")).toMatchObject({
+    title: "dentist follow-up",
+  });
+});
+
+test("prep skips repeating, all-day and past slots, and waits until the slot is within 7 days", async () => {
+  const db = await makeTestDb();
+  const clock = { today: "2026-12-05", now: "10:00" };
+  const first = await syncCalendar(
+    db,
+    [
+      event({
+        id: "repeat",
+        title: "Standup",
+        date: "2026-12-06",
+        time: "09:00",
+        recurring: true,
+      }),
+      event({ id: "all-day", title: "Offsite", date: "2026-12-08", time: null }),
+      event({ id: "past", title: "Yesterday", date: "2026-12-04", time: "15:00" }),
+      event({ id: "later", title: "Far", date: "2026-12-20", time: "15:00" }),
+      event({ id: "soon", title: "Soon", date: "2026-12-11", time: "15:00" }),
+      event({
+        id: "task-repeat",
+        title: "Todo: weekly review",
+        date: "2026-12-06",
+        recurring: true,
+      }),
+    ],
+    clock,
+  );
+  expect(first).toEqual({ tasks: 1, preps: 1 });
+  expect(await findBySourceLink(db, "calendar", "gcal-prep:soon")).toMatchObject({
+    title: "Prep: Soon",
+    dueDate: "2026-12-11",
+    timeOfDay: "14:00",
+  });
+  expect(await findBySourceLink(db, "calendar", "gcal-prep:repeat")).toBeNull();
+  expect(await findBySourceLink(db, "calendar", "gcal-prep:all-day")).toBeNull();
+  expect(await findBySourceLink(db, "calendar", "gcal-prep:past")).toBeNull();
+  expect(await findBySourceLink(db, "calendar", "gcal-prep:later")).toBeNull();
+  expect(await findBySourceLink(db, "calendar", "gcal:task-repeat")).toMatchObject({
+    title: "weekly review",
+  });
+
+  await syncCalendar(db, [event({ id: "soon", title: "Soon", date: "2026-12-20", time: "15:00" })], clock);
+  const movedOut = await findBySourceLink(db, "calendar", "gcal-prep:soon");
+  expect(movedOut?.status).toBe("open");
+  expect(await listSuggestions(db)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ todoId: movedOut?.id, kind: "delete" }),
+    ]),
+  );
 });
 
 test("calendar list uses GET only, and the authorize URL has no account", async () => {
@@ -114,6 +194,7 @@ test("calendar list uses GET only, and the authorize URL has no account", async 
       date: "2026-12-06",
       time: "09:30",
       declined: false,
+      recurring: false,
     },
   ]);
 

@@ -5,14 +5,14 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
-    // Most test files boot their own PGlite (Postgres compiled to WASM).
-    // Starting several of those at once exceeds a minute on a loaded machine
-    // and fails tests that pass alone in a few seconds. One file at a time
-    // keeps startup inside the ceiling below. The ceiling is for a hung test,
-    // not an expected duration.
-    fileParallelism: false,
-    testTimeout: 120_000,
-    hookTimeout: 120_000,
+    // Most test files boot their own PGlite (Postgres compiled to WASM) in a
+    // hook. Running the files in parallel puts enough pressure on a loaded
+    // machine that startup alone approaches the 5s default, which showed up as
+    // tests timing out in the full run while passing in isolation. These are
+    // ceilings for a hung test, not expected durations. On a loaded machine,
+    // pass --no-file-parallelism instead of changing this file.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
   resolve: {
     alias: {

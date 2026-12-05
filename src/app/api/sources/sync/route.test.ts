@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, expect, test } from "vitest";
+import { GET } from "@/app/api/calendar/status/route";
+import { __setInboxDb } from "@/lib/db";
 import { createTodo, listBySource } from "@/lib/todos";
 import { makeTestDb, resetDb } from "../../../../../test/db";
 import { clearSyncOverrides, __setSyncOverrides } from "@/lib/sources/run";
@@ -37,6 +39,7 @@ test("a wrong bearer writes nothing, and the matching bearer runs the sync the 1
         date: "2027-02-02",
         time: "10:00",
         declined: false,
+        recurring: false,
       },
     ],
   });
@@ -77,4 +80,31 @@ test("a wrong bearer writes nothing, and the matching bearer runs the sync the 1
   );
   expect(workflow).toContain('cron: "*/15 * * * *"');
   expect(workflow).toContain("https://todo-togo.vercel.app/api/sources/sync");
+});
+
+test("a failed sync leaves its error on the calendar line, and a later success clears it", async () => {
+  process.env.CRON_SECRET = "test-secret";
+  await makeTestDb();
+  __setInboxDb({
+    query: () => Promise.reject(new Error("inbox down")),
+  });
+  __setSyncOverrides({ today: "2026-12-05", events: [] });
+  const failed = await POST(
+    new Request("http://test/api/sources/sync", {
+      method: "POST",
+      headers: { authorization: "Bearer test-secret" },
+    }),
+  );
+  expect(failed.status).toBe(200);
+  expect(await (await GET()).json()).toMatchObject({ lastError: "inbox down" });
+
+  __setInboxDb(null);
+  const cleared = await POST(
+    new Request("http://test/api/sources/sync", {
+      method: "POST",
+      headers: { authorization: "Bearer test-secret" },
+    }),
+  );
+  expect(cleared.status).toBe(200);
+  expect(await (await GET()).json()).toMatchObject({ lastError: null });
 });

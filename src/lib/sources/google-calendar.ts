@@ -98,6 +98,7 @@ function parseGoogleEvent(
   const declined = (event.attendees ?? []).some(
     (attendee) => attendee.self === true && attendee.responseStatus === "declined",
   );
+  const recurringId = raw.recurringEventId;
   return {
     id,
     title: typeof event.summary === "string" ? event.summary : "",
@@ -105,6 +106,7 @@ function parseGoogleEvent(
     date,
     time,
     declined,
+    recurring: typeof recurringId === "string" && recurringId.length > 0,
   };
 }
 

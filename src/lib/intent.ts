@@ -1,3 +1,5 @@
+import type { Recurrence } from "./types";
+
 /**
  * The audio→intent contract Gemini returns in a single call, plus a defensive
  * parser that normalizes whatever the model hands back into a known shape.
@@ -7,24 +9,12 @@
 export type Intent = "capture" | "command" | "unknown";
 type Confidence = "high" | "low";
 
-type RecurrenceFreq = "daily" | "weekly" | "monthly" | "yearly";
-
-export interface SpokenRecurrence {
-  freq: RecurrenceFreq;
-  /** Day of month, 1-31. Used by monthly and yearly. */
-  day: number | null;
-  /** 0=Sunday .. 6=Saturday. Used by weekly. */
-  weekday: number | null;
-  /** 1-12. Used by yearly. */
-  month: number | null;
-}
-
 interface Capture {
   title: string;
   /** Date-only, absolute `YYYY-MM-DD`, or null. Resolved by the model. */
   due_date: string | null;
   /** Set when the utterance is a chore that comes back on a schedule. */
-  recurrence?: SpokenRecurrence | null;
+  recurrence?: Recurrence | null;
 }
 
 export interface Candidate {
@@ -65,25 +55,20 @@ function inRange(value: unknown, min: number, max: number): number | null {
   return value;
 }
 
-function normRecurrence(raw: unknown): SpokenRecurrence | null {
+function normRecurrence(raw: unknown): Recurrence | null {
   if (!raw || typeof raw !== "object") return null;
   const item = raw as Record<string, unknown>;
-  const freq = item.recurrence_freq ?? item.freq;
-  if (
-    freq !== "daily" &&
-    freq !== "weekly" &&
-    freq !== "monthly" &&
-    freq !== "yearly"
-  ) {
-    return null;
+  const freq = item.recurrence_freq;
+  const day = inRange(item.recurrence_day, 1, 31);
+  const weekday = inRange(item.recurrence_weekday, 0, 6);
+  const month = inRange(item.recurrence_month, 1, 12);
+  if (freq === "daily") return { freq: "daily" };
+  if (freq === "weekly" && weekday !== null) return { freq: "weekly", weekday };
+  if (freq === "monthly" && day !== null) return { freq: "monthly", day };
+  if (freq === "yearly" && month !== null && day !== null) {
+    return { freq: "yearly", month, day };
   }
-  const day = inRange(item.recurrence_day ?? item.day, 1, 31);
-  const weekday = inRange(item.recurrence_weekday ?? item.weekday, 0, 6);
-  const month = inRange(item.recurrence_month ?? item.month, 1, 12);
-  if (freq === "weekly" && weekday === null) return null;
-  if (freq === "monthly" && day === null) return null;
-  if (freq === "yearly" && (month === null || day === null)) return null;
-  return { freq, day, weekday, month };
+  return null;
 }
 
 function normCaptures(v: unknown): Capture[] {

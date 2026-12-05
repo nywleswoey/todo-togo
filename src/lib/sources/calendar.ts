@@ -1,4 +1,5 @@
 import type { Queryable } from "../db";
+import { addSuggestion } from "../suggestions";
 import {
   createTodo,
   findBySourceLink,
@@ -25,6 +26,8 @@ export interface CalendarEvent {
   time: string | null;
   /** The signed-in account declined this invite. */
   declined: boolean;
+  /** An instance of a repeating event. Prep is not created for these. */
+  recurring: boolean;
 }
 
 type CalendarRole = "task" | "prep" | "skip";
@@ -41,13 +44,29 @@ function taskTitle(title: string): string {
 /**
  * Cancelled events and declined invites are not appointments. A declined
  * invite is skipped so the list does not prep for a meeting the account
- * turned down. Every remaining event is either a Todo: task or a prep todo.
+ * turned down. A remaining event is a Todo: task or a candidate for prep.
  */
 function calendarRole(
   event: Pick<CalendarEvent, "title" | "status" | "declined" | "date">,
 ): CalendarRole {
   if (event.status === "cancelled" || event.declined || !event.date) return "skip";
   return isTaskTitle(event.title) ? "task" : "prep";
+}
+
+/** Prep only for a one-off timed slot that has not passed and is within 7 days. */
+const PREP_WINDOW_DAYS = 7;
+
+function prepKept(
+  event: CalendarEvent,
+  today: string,
+  now: string,
+): boolean {
+  if (event.recurring || !event.time) return false;
+  const slot = prepSlot(event);
+  if (!slot?.time) return false;
+  if (slot.date < today || slot.date > addDays(today, PREP_WINDOW_DAYS)) return false;
+  if (slot.date === today && slot.time < now) return false;
+  return true;
 }
 
 interface PrepSlot {
@@ -106,6 +125,17 @@ async function upsertCalendarTodo(
   return "created";
 }
 
+async function suggestStale(
+  db: Queryable,
+  link: string,
+  keep: boolean,
+): Promise<void> {
+  if (keep) return;
+  const existing = await findBySourceLink(db, "calendar", link);
+  if (!existing || existing.status !== "open") return;
+  await addSuggestion(db, { todoId: existing.id, kind: "delete" });
+}
+
 export interface CalendarSyncResult {
   tasks: number;
   preps: number;
@@ -114,11 +144,15 @@ export interface CalendarSyncResult {
 export async function syncCalendar(
   db: Queryable,
   events: CalendarEvent[],
+  clock: { today: string; now: string },
 ): Promise<CalendarSyncResult> {
   let tasks = 0;
   let preps = 0;
   for (const event of events) {
     const role = calendarRole(event);
+    const keepPrep = role === "prep" && prepKept(event, clock.today, clock.now);
+    await suggestStale(db, `${TASK_LINK_PREFIX}${event.id}`, role === "task");
+    await suggestStale(db, `${PREP_LINK_PREFIX}${event.id}`, keepPrep);
     if (role === "skip" || !event.date) continue;
     if (role === "task") {
       const outcome = await upsertCalendarTodo(
@@ -131,6 +165,7 @@ export async function syncCalendar(
       if (outcome === "created") tasks += 1;
       continue;
     }
+    if (!keepPrep) continue;
     const slot = prepSlot(event);
     if (!slot) continue;
     const title = `Prep: ${event.title.trim() || "event"}`;

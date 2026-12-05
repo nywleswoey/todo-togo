@@ -197,8 +197,11 @@ export async function writeGroupedDone(
     [dedupeKey],
   );
   if (rows.length === 0) return { written: false, reason: "missing" };
+  // Skip only when every copy is done. One done sibling must not hide an open copy.
+  if (rows.every((row) => row.status === "done")) {
+    return { written: false, reason: "already-done" };
+  }
   const merged = mergeItemStatus(rows.map(toItem));
-  if (merged.status === "done") return { written: false, reason: "already-done" };
   const patch = donePatch(merged);
   await inbox.query(
     `UPDATE items SET status = $1, snooze_until = $2, previous_status = $3,
@@ -211,6 +214,43 @@ export async function writeGroupedDone(
       patch.previousSnoozeUntil,
       dedupeKey,
     ],
+  );
+  return { written: true, reason: "written" };
+}
+
+export interface UndoWrite {
+  written: boolean;
+  reason: "written" | "not-done" | "missing";
+}
+
+function undoStatus(value: string | null): InboxItem["status"] {
+  if (value === "open" || value === "done" || value === "snoozed") return value;
+  return "open";
+}
+
+/**
+ * The grouped undo inbox-zero's undo route applies: status and snooze come
+ * from the row that still has previous_status, then those columns are cleared.
+ */
+export async function writeGroupedUndo(
+  inbox: Queryable,
+  dedupeKey: string,
+): Promise<UndoWrite> {
+  const { rows } = await inbox.query<ItemRow>(
+    `SELECT ${ITEM_COLS} FROM items WHERE dedupe_key = $1
+     ORDER BY previous_status IS NULL`,
+    [dedupeKey],
+  );
+  if (rows.length === 0) return { written: false, reason: "missing" };
+  if (!rows.every((row) => row.status === "done")) {
+    return { written: false, reason: "not-done" };
+  }
+  const source = rows[0];
+  await inbox.query(
+    `UPDATE items SET status = $1, snooze_until = $2, previous_status = NULL,
+     previous_snooze_until = NULL, updated_at = now()
+     WHERE dedupe_key = $3`,
+    [undoStatus(source.previous_status), asTime(source.previous_snooze_until), dedupeKey],
   );
   return { written: true, reason: "written" };
 }

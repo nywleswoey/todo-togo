@@ -20,6 +20,20 @@ export function todayInTz(tz: string): string {
   }).format(new Date());
 }
 
+/** Current `HH:MM` in a specific IANA timezone. */
+export function nowInTz(tz: string): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
+  const get = (type: string) =>
+    parts.find((part) => part.type === type)?.value ?? "00";
+  const hour = get("hour") === "24" ? "00" : get("hour").padStart(2, "0");
+  return `${hour}:${get("minute").padStart(2, "0")}`;
+}
+
 /** Today's `YYYY-MM-DD` in the browser's local timezone. */
 function todayLocal(): string {
   const now = new Date();

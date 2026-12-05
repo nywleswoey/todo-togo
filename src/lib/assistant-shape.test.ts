@@ -189,12 +189,16 @@ test("todos store priority, time, snooze, source and a link back", async () => {
 
 test("a voice capture is stored as source voice", async () => {
   const db = await makeTestDb();
-  const result = await processCapture(db, {
-    intent: "capture",
-    transcript: "buy milk",
-    captures: [{ title: "buy milk", due_date: null }],
-    command: null,
-  });
+  const result = await processCapture(
+    db,
+    {
+      intent: "capture",
+      transcript: "buy milk",
+      captures: [{ title: "buy milk", due_date: null }],
+      command: null,
+    },
+    "2026-12-05",
+  );
   expect(result.created[0]?.source).toBe("voice");
   expect(result.created[0]?.sourceTranscript).toBe("buy milk");
 });

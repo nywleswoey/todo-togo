@@ -54,10 +54,6 @@ export const config = {
   get serverTz() {
     return optional("SERVER_TZ", "America/New_York");
   },
-  /** Inbox-zero's Neon database. Unset skips email sync rather than failing the job. */
-  get inboxDatabaseUrl() {
-    return optionalOrNull("INBOX_ZERO_DATABASE_URL");
-  },
   get googleClientId() {
     return optionalOrNull("GOOGLE_CLIENT_ID");
   },

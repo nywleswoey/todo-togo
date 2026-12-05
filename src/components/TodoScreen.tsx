@@ -399,15 +399,23 @@ function TodoRow({
   );
 }
 
-/** The due-date chip, styled overdue when past. Renders nothing when undated. */
 function isCalendarStatus(
   value: unknown,
-): value is { connected: boolean; accountEmail: string | null } {
+): value is {
+  connected: boolean;
+  accountEmail: string | null;
+  lastError: string | null;
+} {
   if (typeof value !== "object" || value === null) return false;
-  const record = value as { connected?: unknown; accountEmail?: unknown };
+  const record = value as {
+    connected?: unknown;
+    accountEmail?: unknown;
+    lastError?: unknown;
+  };
   return (
     typeof record.connected === "boolean" &&
-    (record.accountEmail === null || typeof record.accountEmail === "string")
+    (record.accountEmail === null || typeof record.accountEmail === "string") &&
+    (record.lastError === null || typeof record.lastError === "string")
   );
 }
 
@@ -419,13 +427,16 @@ function CalendarConnect() {
   );
   const [account, setAccount] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     fetch("/api/calendar/status")
       .then((res) => (res.ok ? res.json() : null))
       .then((body: unknown) => {
-        if (cancelled || !isCalendarStatus(body) || !body.connected) return;
+        if (cancelled || !isCalendarStatus(body)) return;
+        setSyncError(body.lastError);
+        if (!body.connected) return;
         setConnected(true);
         setAccount(body.accountEmail);
       })
@@ -447,12 +458,16 @@ function CalendarConnect() {
         : "Connect Google Calendar";
 
   return (
-    <a className={styles.calendarLink} href="/api/calendar/connect">
-      {label}
-    </a>
+    <>
+      <a className={styles.calendarLink} href="/api/calendar/connect">
+        {label}
+      </a>
+      {syncError && <span className={styles.calendarError}>{syncError}</span>}
+    </>
   );
 }
 
+/** The due-date chip, styled overdue when past. Renders nothing when undated. */
 function DueBadge({ todo }: { todo: Todo }) {
   const due = formatDue(todo.dueDate);
   if (!due) return null;
