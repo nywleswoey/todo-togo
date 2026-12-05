@@ -16,7 +16,14 @@ jobs:
       - name: Read inbox-zero, chores and calendar into the list
         env:
           ASSISTANT_CRON_SECRET: ${{ secrets.ASSISTANT_CRON_SECRET }}
+        # The repository is public, so anyone can read this log. The reply
+        # carries per-source counts and provider error text, so only the
+        # status code is printed.
         run: |
-          curl --fail-with-body -sS -X POST \
+          code=$(curl -sS -o /dev/null -w "%{http_code}" -X POST \
             -H "Authorization: Bearer $ASSISTANT_CRON_SECRET" \
-            https://todo-togo.vercel.app/api/sources/sync
+            https://todo-togo.vercel.app/api/sources/sync)
+          echo "sync HTTP ${code}"
+          if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then
+            exit 1
+          fi
