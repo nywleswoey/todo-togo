@@ -19,6 +19,8 @@ function todo(partial: Pick<Todo, "id" | "title"> & Partial<Todo>): Todo {
     snoozedUntil: null,
     source: "voice",
     sourceLink: null,
+    sourceDetail: null,
+    recurrence: null,
     createdAt: "2026-08-01T00:00:00.000Z",
     updatedAt: "2026-08-01T00:00:00.000Z",
     ...partial,

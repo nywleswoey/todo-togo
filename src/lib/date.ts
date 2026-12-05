@@ -41,6 +41,7 @@ export function todayInTz(tz: string): string {
 /** Current `HH:MM` in a specific IANA timezone. */
 export function nowInTz(tz: string): string {
   return zonedClock(new Date(), tz).time;
+}
 
 /** Add days to a date-only value. Arithmetic is on the calendar date, not a timezone. */
 export function addDays(date: string, days: number): string {
