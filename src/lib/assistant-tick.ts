@@ -73,7 +73,7 @@ async function runBrief(
 ): Promise<{ sent: boolean; modelCalls: number; pushes: number }> {
   const planKey = `plan:${date}`;
   const sendKey = `brief:${date}`;
-  const ownsPlan = await claimDelivery(deps.db, planKey, "brief");
+  const ownsPlan = await claimDelivery(deps.db, planKey, "plan");
   let modelCalls = 0;
   if (ownsPlan) {
     try {

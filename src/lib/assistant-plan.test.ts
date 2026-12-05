@@ -60,7 +60,6 @@ test("the pass ranks, moves overdue items and merges, and does not done or delet
   expect(applied.picks).toContain(CLINIC);
   expect(applied.picks).toContain(RENT);
   expect(applied.picks).not.toContain(PASSPORT);
-  expect(applied.brief).toBe("Call the clinic, Pay rent");
 });
 
 test("dates stay unless the todo is overdue", () => {

@@ -99,9 +99,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS todos_source_link_key
   ON todos (source, source_link)
   WHERE source_link IS NOT NULL;
 
--- A row is a proposal still awaiting a tap. Only complete and delete live
--- here: ranking, moves and merges are applied directly, and done or delete
--- waits for a tap.
+-- Complete and delete proposals. A declined row stays so the next pass does
+-- not raise it. Ranking, moves and merges are applied directly.
 CREATE TABLE IF NOT EXISTS suggestions (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   todo_id     uuid NOT NULL REFERENCES todos (id) ON DELETE CASCADE,
@@ -147,14 +146,18 @@ CREATE TABLE IF NOT EXISTS sync_state (
   last_error text
 );
 
--- One row per sent brief, nudge or check-in. A second tick in the same window
--- inserts nothing and sends nothing, so the 15-minute job is safe to run again.
+-- One row per morning plan, sent brief, nudge or check-in. The plan row stops
+-- a second tick from planning again. A send row stops a second push.
 CREATE TABLE IF NOT EXISTS assistant_deliveries (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   run_key    text NOT NULL UNIQUE,
-  kind       text NOT NULL CHECK (kind IN ('brief', 'nudge', 'checkin')),
+  kind       text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE assistant_deliveries DROP CONSTRAINT IF EXISTS assistant_deliveries_kind_check;
+ALTER TABLE assistant_deliveries ADD CONSTRAINT assistant_deliveries_kind_check
+  CHECK (kind IN ('plan', 'brief', 'nudge', 'checkin'));
 
 -- The morning pass's picks, so the 9:00 PM check-in can say "2 of 3 done"
 -- after some of them have been marked done.

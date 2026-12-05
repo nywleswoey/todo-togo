@@ -68,11 +68,11 @@ export interface PushSubscription {
   createdAt: string;
 }
 
-export type AssistantDeliveryKind = "brief" | "nudge" | "checkin";
+export type AssistantDeliveryKind = "plan" | "brief" | "nudge" | "checkin";
 
 /** JSON body of a Web Push. The service worker shows it; it does not decide policy. */
 export interface PushPayload {
-  kind: AssistantDeliveryKind;
+  kind: Exclude<AssistantDeliveryKind, "plan">;
   title: string;
   body: string;
   url: "/today";

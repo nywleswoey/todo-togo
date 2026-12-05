@@ -90,7 +90,7 @@ test("a due nudge has Done and Snooze, does not call the model, and is not sent 
   });
   await db.query(
     `INSERT INTO assistant_deliveries (run_key, kind)
-     VALUES ('plan:2026-08-04', 'brief'), ('brief:2026-08-04', 'brief')`,
+     VALUES ('plan:2026-08-04', 'plan'), ('brief:2026-08-04', 'brief')`,
   );
   const pushes: PushPayload[] = [];
   let modelCalls = 0;
@@ -119,27 +119,6 @@ test("a due nudge has Done and Snooze, does not call the model, and is not sent 
   });
   expect(pushes.filter((payload) => payload.kind === "nudge")).toHaveLength(1);
   expect(modelCalls).toBe(0);
-});
-
-test("a nudge always names Done and Snooze; the phone decides whether to show them", async () => {
-  const db = await makeTestDb();
-  await createTodo(db, { title: "Call the clinic", dueDate: "2026-08-04", timeOfDay: "14:00" });
-  await db.query(
-    `INSERT INTO assistant_deliveries (run_key, kind)
-     VALUES ('plan:2026-08-04', 'brief'), ('brief:2026-08-04', 'brief')`,
-  );
-  const pushes: PushPayload[] = [];
-  await runAssistantTick({
-    db,
-    now: TWO_PM,
-    tz: TZ,
-    plan: () => Promise.resolve(null),
-    send: recordSend(pushes),
-    subscriptions: phones(),
-  });
-  const nudge = pushes.find((payload) => payload.kind === "nudge");
-  expect(nudge?.actions).toEqual(["done", "snooze"]);
-  expect(nudge?.url).toBe("/today");
 });
 
 test("the 9:00 check-in names what slipped and does not mark it done", async () => {
@@ -209,6 +188,41 @@ test("Snooze moves a timed todo one hour later, and Tomorrow moves it to the nex
   const moved = await moveTodoToTomorrow(db, todo.id, "2026-08-04");
   expect(moved?.dueDate).toBe("2026-08-05");
   expect((await listDueForToday(db, "2026-08-04")).map((row) => row.id)).toEqual([late.id]);
+});
+
+test("Tomorrow on a future pick keeps its date and leaves Today", async () => {
+  const db = await makeTestDb();
+  const todo = await createTodo(db, {
+    title: "Passport",
+    dueDate: "2026-08-11",
+    timeOfDay: "09:00",
+  });
+  await db.query(
+    `INSERT INTO assistant_picks (day, todo_id, position) VALUES ('2026-08-04', $1, 1)`,
+    [todo.id],
+  );
+  const moved = await moveTodoToTomorrow(db, todo.id, "2026-08-04");
+  expect(moved?.dueDate).toBe("2026-08-11");
+  expect(moved?.timeOfDay).toBe("09:00");
+  expect(await listDueForToday(db, "2026-08-04")).toEqual([]);
+});
+
+test("Snooze on a timed future pick keeps its date and hides it until tomorrow", async () => {
+  const db = await makeTestDb();
+  const todo = await createTodo(db, {
+    title: "Dentist",
+    dueDate: "2026-08-11",
+    timeOfDay: "15:00",
+  });
+  await db.query(
+    `INSERT INTO assistant_picks (day, todo_id, position) VALUES ('2026-08-04', $1, 1)`,
+    [todo.id],
+  );
+  const snoozed = await snoozeTodo(db, todo.id, "2026-08-04", "08:00");
+  expect(snoozed?.dueDate).toBe("2026-08-11");
+  expect(snoozed?.timeOfDay).toBe("15:00");
+  expect(snoozed?.snoozedUntil).toBe("2026-08-05");
+  expect(await listDueForToday(db, "2026-08-04")).toEqual([]);
 });
 
 test("a complete proposal marks done only when the tap accepts it, and a second Done stays done", async () => {

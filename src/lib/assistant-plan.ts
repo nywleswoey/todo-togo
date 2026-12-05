@@ -30,7 +30,6 @@ export interface AppliedPlan {
   patches: PlanPatch[];
   suggestions: { todoId: string; kind: "complete" | "delete" }[];
   picks: string[];
-  brief: string;
 }
 
 interface Working {
@@ -163,7 +162,6 @@ export function applyAssistantPlan(
     patches: patchesFrom(byId),
     suggestions,
     picks,
-    brief: briefLine(picks, byId),
   };
 }
 
@@ -199,14 +197,6 @@ function patchesFrom(byId: Map<string, Working>): PlanPatch[] {
     if (changed) patches.push(patch);
   }
   return patches;
-}
-
-function briefLine(picks: string[], byId: Map<string, Working>): string {
-  const titles = picks
-    .map((id) => byId.get(id)?.todo.title ?? "")
-    .filter((title) => title.length > 0);
-  if (titles.length === 0) return "Nothing picked for today.";
-  return titles.join(", ").slice(0, 120);
 }
 
 function emptyModel(): ModelPlan {

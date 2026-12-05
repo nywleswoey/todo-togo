@@ -9,10 +9,10 @@ import type { Todo } from "./types";
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /**
- * Snooze is a tap. A timed todo moves one hour after the later of now and its
- * own time, starting from today, so a late tap does not land in the past.
- * An untimed todo stays hidden until the next day, which is all the date-only
- * snooze column can say.
+ * Snooze is a tap. A todo due after today keeps its date and time and stays
+ * hidden until tomorrow. A timed todo due today or earlier moves one hour
+ * after the later of now and its own time, so a late tap does not land in
+ * the past. An untimed todo stays hidden until the next day.
  */
 export async function snoozeTodo(
   db: Queryable,
@@ -22,6 +22,9 @@ export async function snoozeTodo(
 ): Promise<Todo | null> {
   const todo = await getTodo(db, id);
   if (!todo || todo.status !== "open") return todo;
+  if (todo.dueDate && todo.dueDate > today) {
+    return updateTodo(db, id, { snoozedUntil: addDays(today, 1) });
+  }
   if (todo.timeOfDay && TIME.test(todo.timeOfDay) && TIME.test(nowTime)) {
     const base = todo.timeOfDay > nowTime ? todo.timeOfDay : nowTime;
     const next = addMinutes(today, base, 60);
@@ -34,7 +37,10 @@ export async function snoozeTodo(
   return updateTodo(db, id, { snoozedUntil: addDays(today, 1) });
 }
 
-/** One tap on Tomorrow. An overdue date moves to the day after today, not the day after itself. */
+/**
+ * One tap on Tomorrow. A date after today stays; only today's pick is dropped.
+ * An overdue date moves to the day after today, not the day after itself.
+ */
 export async function moveTodoToTomorrow(
   db: Queryable,
   id: string,
@@ -42,6 +48,10 @@ export async function moveTodoToTomorrow(
 ): Promise<Todo | null> {
   const todo = await getTodo(db, id);
   if (!todo || todo.status !== "open") return todo;
+  if (todo.dueDate && todo.dueDate > today) {
+    await removePick(db, today, id);
+    return todo;
+  }
   const base = todo.dueDate && todo.dueDate >= today ? todo.dueDate : today;
   const moved = await updateTodo(db, id, {
     dueDate: addDays(base, 1),
