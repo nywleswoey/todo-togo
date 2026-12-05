@@ -17,7 +17,7 @@ afterEach(() => {
   resetDb();
 });
 
-test("a wrong bearer writes nothing, and the matching bearer runs the sync the 15-minute workflow calls", async () => {
+test("a missing or wrong bearer writes nothing, and the matching bearer runs the sync the 15-minute workflow calls", async () => {
   process.env.ASSISTANT_CRON_SECRET = "test-secret";
   const db = await makeTestDb();
   const chore = await createTodo(db, {
@@ -42,6 +42,12 @@ test("a wrong bearer writes nothing, and the matching bearer runs the sync the 1
       },
     ],
   });
+
+  const missing = await POST(
+    new Request("http://test/api/sources/sync", { method: "POST" }),
+  );
+  expect(missing.status).toBe(401);
+  expect(await listBySource(db, "chore")).toHaveLength(1);
 
   const rejected = await POST(
     new Request("http://test/api/sources/sync", {
