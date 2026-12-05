@@ -1,5 +1,5 @@
 import { PGlite } from "@electric-sql/pglite";
-import { __setDb } from "@/lib/db";
+import { __setDb, __setInboxDb } from "@/lib/db";
 import { applySchema } from "@/lib/schema";
 
 /**
@@ -15,4 +15,5 @@ export async function makeTestDb(): Promise<PGlite> {
 
 export function resetDb(): void {
   __setDb(null);
+  __setInboxDb(null);
 }

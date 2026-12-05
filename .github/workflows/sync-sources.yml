@@ -1,0 +1,22 @@
+name: Sync sources
+
+on:
+  schedule:
+    # Every 15 minutes. GitHub runs this only from the default branch.
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read inbox-zero, chores and calendar into the list
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail-with-body -sS -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            https://todo-togo.vercel.app/api/sources/sync

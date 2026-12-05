@@ -24,6 +24,12 @@ function forwardedHeaders(res: Response): string[] {
     .filter(Boolean);
 }
 
+test("the source sync path is not blocked for lack of a PIN session", async () => {
+  const res = await middleware(req("/api/sources/sync"));
+  expect(res.status).toBe(200);
+  expect(res.headers.get("x-middleware-next")).toBe("1");
+});
+
 test("the /ingest proxy is reachable with no session (login-page events)", async () => {
   const res = await middleware(req("/ingest/e/"));
   expect(res.status).toBe(200);

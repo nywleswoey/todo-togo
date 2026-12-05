@@ -22,6 +22,10 @@ const INTENT_SCHEMA = {
         properties: {
           title: { type: Type.STRING },
           due_date: { type: Type.STRING, nullable: true },
+          recurrence_freq: { type: Type.STRING, nullable: true },
+          recurrence_day: { type: Type.NUMBER, nullable: true },
+          recurrence_weekday: { type: Type.NUMBER, nullable: true },
+          recurrence_month: { type: Type.NUMBER, nullable: true },
         },
         required: ["title"],
       },

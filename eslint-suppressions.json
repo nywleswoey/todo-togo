@@ -45,20 +45,6 @@
       "count": 14
     }
   },
-  "src/app/api/todos/[id]/route.ts": {
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 11
-    }
-  },
   "src/app/api/todos/route.test.ts": {
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 10

@@ -29,6 +29,10 @@ async function gate(req: NextRequest): Promise<NextResponse> {
   // before a session exists (login-page events), and the session cookie must
   // never travel to the third-party host the /ingest rewrites point at.
   const { pathname } = req.nextUrl;
+  // The 15-minute sync has no PIN session. The route checks its own bearer
+  // and writes nothing when that bearer is missing or wrong.
+  if (pathname === "/api/sources/sync") return NextResponse.next();
+
   if (pathname === "/ingest" || pathname.startsWith("/ingest/")) {
     const headers = new Headers(req.headers);
     headers.delete("cookie");
@@ -51,6 +55,6 @@ async function gate(req: NextRequest): Promise<NextResponse> {
 export const config = {
   matcher: [
     // Everything except the login page, the auth endpoint, and static assets.
-    "/((?!login|api/auth|_next/static|_next/image|favicon.ico|icons/|manifest.webmanifest).*)",
+    "/((?!login|api/auth|api/sources/sync|_next/static|_next/image|favicon.ico|icons/|manifest.webmanifest).*)",
   ],
 };

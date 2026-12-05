@@ -1,7 +1,8 @@
 import type { Queryable } from "./db";
 
 /**
- * Todos, proposals awaiting a tap, and Chrome push subscriptions.
+ * Todos, proposals awaiting a tap, Chrome push subscriptions, and the
+ * single Google Calendar grant.
  *
  * Status, priority and source are text columns constrained by CHECK (simpler
  * migrations than a native pg enum). due_date and snoozed_until are date-only;
@@ -58,6 +59,39 @@ ALTER TABLE todos ADD CONSTRAINT todos_source_check
 
 ALTER TABLE todos ADD COLUMN IF NOT EXISTS source_link text;
 
+-- Sender and the one-line reason for an email todo. Never a message body.
+ALTER TABLE todos ADD COLUMN IF NOT EXISTS source_detail text;
+
+-- A chore's schedule. Null together means the todo does not repeat.
+-- weekday is 0=Sunday .. 6=Saturday. day is the day of the month.
+ALTER TABLE todos ADD COLUMN IF NOT EXISTS recurrence_freq text;
+ALTER TABLE todos ADD COLUMN IF NOT EXISTS recurrence_weekday smallint;
+ALTER TABLE todos ADD COLUMN IF NOT EXISTS recurrence_month smallint;
+ALTER TABLE todos ADD COLUMN IF NOT EXISTS recurrence_day smallint;
+ALTER TABLE todos DROP CONSTRAINT IF EXISTS todos_recurrence_check;
+ALTER TABLE todos ADD CONSTRAINT todos_recurrence_check CHECK (
+  (recurrence_freq IS NULL
+    AND recurrence_weekday IS NULL
+    AND recurrence_month IS NULL
+    AND recurrence_day IS NULL)
+  OR (recurrence_freq = 'daily'
+    AND recurrence_weekday IS NULL
+    AND recurrence_month IS NULL
+    AND recurrence_day IS NULL)
+  OR (recurrence_freq = 'weekly'
+    AND recurrence_weekday BETWEEN 0 AND 6
+    AND recurrence_month IS NULL
+    AND recurrence_day IS NULL)
+  OR (recurrence_freq = 'monthly'
+    AND recurrence_weekday IS NULL
+    AND recurrence_month IS NULL
+    AND recurrence_day BETWEEN 1 AND 31)
+  OR (recurrence_freq = 'yearly'
+    AND recurrence_weekday IS NULL
+    AND recurrence_month BETWEEN 1 AND 12
+    AND recurrence_day BETWEEN 1 AND 31)
+);
+
 -- One link back per source. Voice and tap rows leave source_link null.
 -- Created after the column add so an old table can be migrated.
 CREATE UNIQUE INDEX IF NOT EXISTS todos_source_link_key
@@ -91,6 +125,15 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   CONSTRAINT push_subscriptions_keys_check CHECK (
     length(p256dh) > 0 AND length(auth) > 0 AND length(endpoint) > 0
   )
+);
+
+-- One row: whichever Google account signed in. The email is what Google
+-- returns for that sign-in, never a value chosen in code.
+CREATE TABLE IF NOT EXISTS calendar_grant (
+  id             smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  refresh_token  text NOT NULL,
+  account_email  text,
+  connected_at   timestamptz NOT NULL DEFAULT now()
 );
 `;
 

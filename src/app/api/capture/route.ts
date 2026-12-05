@@ -34,13 +34,14 @@ export async function POST(req: Request) {
     title: t.title,
   }));
   const tz = config.serverTz;
+  const today = todayInTz(tz);
 
   let intent;
   try {
     intent = await interpretAudio({
       audioBase64: bytes.toString("base64"),
       mimeType: file.type || "audio/webm",
-      ctx: { today: todayInTz(tz), timezone: tz, openTodos },
+      ctx: { today, timezone: tz, openTodos },
     });
   } catch (err) {
     // Transcription/interpretation failed — client shows a Retry toast. This is
@@ -55,7 +56,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const result = await processCapture(db, intent);
+  const result = await processCapture(db, intent, { today });
 
   captureServerEvent("voice_capture_processed", {
     intent: result.intent,
