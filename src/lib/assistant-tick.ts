@@ -7,11 +7,14 @@ import {
   releaseDelivery,
   replacePicks,
 } from "./assistant-store";
+import { planWithGemini } from "./assistant-model";
+import { config } from "./config";
 import { addSuggestion } from "./suggestions";
-import { deliver, type PushSender } from "./push-send";
+import { createWebPushSender, deliver, vapidConfigured, type PushSender } from "./push-send";
+import { listPushSubscriptions } from "./push-subscriptions";
 import { listOpen } from "./todos";
 import { zonedClock } from "./date";
-import type { Queryable } from "./db";
+import { getDb, type Queryable } from "./db";
 import type { PushPayload, PushSubscription } from "./types";
 
 const BRIEF_AT = "08:00";
@@ -65,6 +68,19 @@ export async function runAssistantTick(deps: TickDeps): Promise<TickResult> {
   result.nudges = nudges.sent;
   result.pushes += nudges.pushes;
   return result;
+}
+
+/** One tick against the app's database, Gemini and the subscribed phones, at the current time. */
+export async function runScheduledTick(): Promise<TickResult> {
+  const sender = vapidConfigured() ? createWebPushSender() : null;
+  return runAssistantTick({
+    db: getDb(),
+    now: new Date(),
+    tz: config.serverTz,
+    plan: planWithGemini,
+    send: sender ? sender.send.bind(sender) : () => Promise.resolve("failed"),
+    subscriptions: () => (sender ? listPushSubscriptions(getDb()) : Promise.resolve([])),
+  });
 }
 
 async function runBrief(

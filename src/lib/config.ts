@@ -58,10 +58,6 @@ export const config = {
   get serverTz() {
     return optional("SERVER_TZ", "Asia/Singapore");
   },
-  /** Bearer secret for POST /api/assistant/tick. Empty disables that route. */
-  get assistantCronSecret() {
-    return optional("ASSISTANT_CRON_SECRET", "");
-  },
   get vapidPublicKey() {
     return optional("VAPID_PUBLIC_KEY", "");
   },
@@ -79,8 +75,9 @@ export const config = {
     return optionalOrNull("GOOGLE_CLIENT_SECRET");
   },
   /**
-   * Bearer for POST /api/sources/sync. Empty writes nothing. The schedule in
-   * vercel.json sends only a variable with exactly this name.
+   * Bearer for POST /api/sources/sync and POST /api/assistant/tick. Empty
+   * writes nothing. The schedule in vercel.json sends only a variable with
+   * exactly this name.
    */
   get cronSecret() {
     return optional("CRON_SECRET", "");
