@@ -122,6 +122,25 @@ function blankToNull(value: string | null | undefined): string | null {
   return trimmed ? trimmed : null;
 }
 
+/**
+ * Open todos the Today view can act on: due today, still overdue, or a morning
+ * pick, and not snoozed past today.
+ */
+export async function listDueForToday(db: Queryable, today: string): Promise<Todo[]> {
+  const { rows } = await db.query<Row>(
+    `SELECT ${COLS} FROM todos
+     WHERE status = 'open'
+       AND (snoozed_until IS NULL OR snoozed_until <= $1::date)
+       AND (
+         due_date <= $1::date
+         OR id IN (SELECT todo_id FROM assistant_picks WHERE day = $1::date)
+       )
+     ORDER BY time_of_day ASC NULLS LAST, created_at ASC`,
+    [today],
+  );
+  return rows.map(toTodo);
+}
+
 /** Open todos for the main screen: soonest-due first, undated last. */
 export async function listOpen(db: Queryable): Promise<Todo[]> {
   const { rows } = await db.query<Row>(

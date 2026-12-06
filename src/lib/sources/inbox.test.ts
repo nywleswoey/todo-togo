@@ -2,6 +2,9 @@ import { afterEach, expect, test } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import { PATCH } from "@/app/api/todos/[id]/route";
 import { __setInboxDb } from "@/lib/db";
+import { acceptSuggestion } from "@/lib/assistant-actions";
+import { StatusChangeError } from "@/lib/todo-status";
+import { addSuggestion, listSuggestions } from "@/lib/suggestions";
 import { getTodo, listOpen, setStatus } from "@/lib/todos";
 import { makeTestDb, resetDb } from "../../../test/db";
 import { syncEmail, writeGroupedDone, writeGroupedUndo } from "./inbox";
@@ -237,4 +240,33 @@ test("a failed inbox write leaves the todo open, and a missing item does not dis
   );
   expect(missing.status).toBe(200);
   expect((await getTodo(todos, todo.id))?.status).toBe("done");
+});
+
+test("accepting a mark-done proposal closes the email too, and a failed write keeps the proposal", async () => {
+  const todos = await makeTestDb();
+  const inbox = await itemsDb();
+  __setInboxDb(inbox);
+  await inbox.query(
+    `INSERT INTO items (dedupe_key, status, subject, updated_at)
+     VALUES ('msg-accept', 'open', 'Invoice', '2026-12-05T00:00:00Z')`,
+  );
+  await syncEmail(todos, inbox, NOW);
+  const todo = (await listOpen(todos))[0];
+  const suggestion = await addSuggestion(todos, { todoId: todo.id, kind: "complete" });
+  if (!suggestion) throw new Error("proposal was not stored");
+
+  __setInboxDb({ query: () => Promise.reject(new Error("inbox down")) });
+  await expect(acceptSuggestion(todos, suggestion.id)).rejects.toBeInstanceOf(StatusChangeError);
+  expect((await getTodo(todos, todo.id))?.status).toBe("open");
+  expect(await listSuggestions(todos)).toHaveLength(1);
+
+  __setInboxDb(inbox);
+  await acceptSuggestion(todos, suggestion.id);
+  expect((await getTodo(todos, todo.id))?.status).toBe("done");
+  const { rows } = await inbox.query<{ status: string }>(
+    `SELECT status FROM items WHERE dedupe_key = 'msg-accept'`,
+  );
+  expect(rows.map((row) => row.status)).toEqual(["done"]);
+  await syncEmail(todos, inbox, NOW);
+  expect(await listOpen(todos)).toHaveLength(0);
 });

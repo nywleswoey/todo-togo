@@ -43,6 +43,28 @@ export function nowInTz(tz: string): string {
   return zonedClock(new Date(), tz).time;
 }
 
+/** Add days to a `YYYY-MM-DD` date. Date-only, so timezone offsets cannot shift the day. */
+export function addDays(date: string, days: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const utc = new Date(Date.UTC(year, month - 1, day + days));
+  return utc.toISOString().slice(0, 10);
+}
+
+/** Add minutes to a civil date and `HH:MM`, rolling the date when the clock passes midnight. */
+export function addMinutes(
+  date: string,
+  time: string,
+  minutes: number,
+): { date: string; time: string } {
+  const [year, month, day] = date.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  const utc = new Date(Date.UTC(year, month - 1, day, hour, minute + minutes));
+  return {
+    date: utc.toISOString().slice(0, 10),
+    time: utc.toISOString().slice(11, 16),
+  };
+}
+
 /** Today's `YYYY-MM-DD` in the browser's local timezone. */
 function todayLocal(): string {
   const now = new Date();

@@ -17,6 +17,19 @@
   background: var(--surface);
 }
 
+.headerTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.todayLink {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--brand);
+  text-decoration: none;
+}
+
 .calendarLink {
   font-size: 13px;
   font-weight: 500;

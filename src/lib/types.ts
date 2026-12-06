@@ -67,3 +67,16 @@ export interface PushSubscription {
   expirationTime: number | null;
   createdAt: string;
 }
+
+export type AssistantDeliveryKind = "plan" | "brief" | "nudge" | "checkin";
+
+/** JSON body of a Web Push. The service worker shows it; it does not decide policy. */
+export interface PushPayload {
+  kind: Exclude<AssistantDeliveryKind, "plan">;
+  title: string;
+  body: string;
+  url: "/today";
+  todoId?: string;
+  /** Done and Snooze. The phone drops them when it cannot show two buttons. */
+  actions?: Array<"done" | "snooze">;
+}

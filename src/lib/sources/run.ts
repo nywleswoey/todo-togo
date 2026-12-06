@@ -1,13 +1,13 @@
 import { config } from "../config";
 import { getDb, getInboxDb } from "../db";
-import { nowInTz, todayInTz } from "../date";
+import { addDays, nowInTz, todayInTz } from "../date";
 import type { CalendarEvent } from "./calendar";
 import { syncCalendar } from "./calendar";
 import { syncChores } from "./chores";
 import { getCalendarGrant } from "./grant";
 import { listPrimaryEvents, refreshAccessToken } from "./google-calendar";
 import { syncEmail } from "./inbox";
-import { addDays, startOfZonedDay } from "./recurrence";
+import { startOfZonedDay } from "./recurrence";
 import { saveLastSyncError } from "./sync-state";
 
 export interface SyncCounts {

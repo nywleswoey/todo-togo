@@ -73,6 +73,16 @@ export async function savePushSubscription(
   return toSubscription(rows[0]);
 }
 
+/** Drop a subscription Chrome has expired or rejected. */
+export async function deletePushSubscription(
+  db: Queryable,
+  endpoint: string,
+): Promise<void> {
+  await db.query(`DELETE FROM push_subscriptions WHERE endpoint = $1`, [
+    endpoint,
+  ]);
+}
+
 export async function listPushSubscriptions(
   db: Queryable,
 ): Promise<PushSubscription[]> {

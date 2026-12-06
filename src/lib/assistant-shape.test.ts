@@ -209,6 +209,7 @@ test("suggestions wait for a tap, and a push subscription is stored once per end
   const complete = await addSuggestion(db, { todoId: todo.id, kind: "complete" });
   await addSuggestion(db, { todoId: todo.id, kind: "delete" });
   const again = await addSuggestion(db, { todoId: todo.id, kind: "complete" });
+  if (!complete || !again) throw new Error("proposal was not stored");
   expect(again.id).toBe(complete.id);
   const pending = await listSuggestions(db);
   expect(pending.map((s) => s.kind).sort()).toEqual(["complete", "delete"]);

@@ -1,13 +1,9 @@
 import { NextResponse } from "next/server";
-import { getDb, getInboxDb } from "@/lib/db";
-import { deleteTodo, getTodo, setStatus, updateTodo } from "@/lib/todos";
+import { getDb } from "@/lib/db";
+import { changeTodoStatus, StatusChangeError } from "@/lib/todo-status";
+import { deleteTodo, getTodo, updateTodo } from "@/lib/todos";
 import type { TodoStatus } from "@/lib/types";
 import { captureServerEvent } from "@/lib/posthog-server";
-import {
-  dedupeKeyFromLink,
-  writeGroupedDone,
-  writeGroupedUndo,
-} from "@/lib/sources/inbox";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -55,44 +51,14 @@ export async function PATCH(
     if (!isStatus(status)) {
       return NextResponse.json({ error: "invalid status" }, { status: 400 });
     }
-    const current = status === "done" || status === "open" ? await getTodo(db, id) : null;
-    const dedupeKey = current?.sourceLink
-      ? dedupeKeyFromLink(current.sourceLink)
-      : null;
-    const writingInbox =
-      current?.source === "email" &&
-      dedupeKey &&
-      (status === "done" || (status === "open" && current.status === "done"));
-    if (writingInbox && dedupeKey) {
-      const inbox = getInboxDb();
-      if (!inbox) {
-        return NextResponse.json(
-          { error: "inbox-zero is not connected" },
-          { status: 503 },
-        );
+    try {
+      todo = await changeTodoStatus(db, id, status);
+    } catch (err) {
+      if (err instanceof StatusChangeError) {
+        return NextResponse.json({ error: err.message }, { status: err.httpStatus });
       }
-      try {
-        if (status === "done") await writeGroupedDone(inbox, dedupeKey);
-        if (status === "open" && current.status === "done") {
-          await writeGroupedUndo(inbox, dedupeKey);
-        }
-      } catch (err) {
-        console.error(
-          "[todos] inbox-zero status write failed:",
-          err instanceof Error ? err.message : "unknown",
-        );
-        return NextResponse.json(
-          {
-            error:
-              status === "done"
-                ? "could not close the email"
-                : "could not restore the email",
-          },
-          { status: 502 },
-        );
-      }
+      throw err;
     }
-    todo = await setStatus(db, id, status);
     if (todo) {
       captureServerEvent("todo_status_changed", {
         status,
