@@ -1,8 +1,7 @@
 name: Assistant tick
 
-# Vercel's free plan runs a cron once a day. This schedule is every 15 minutes
-# so a timed nudge is not left until the next morning. The route decides
-# whether the tick is the brief, a nudge, or the check-in.
+# Runs every 15 minutes so a timed nudge goes out near its time. The route
+# decides whether the tick is the brief, a nudge, or the check-in.
 on:
   schedule:
     - cron: "*/15 * * * *"

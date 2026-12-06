@@ -58,7 +58,7 @@ export const config = {
   get serverTz() {
     return optional("SERVER_TZ", "Asia/Singapore");
   },
-  /** Bearer secret for the 15-minute assistant tick and the source sync. Empty disables both routes. */
+  /** Bearer secret for POST /api/assistant/tick. Empty disables that route. */
   get assistantCronSecret() {
     return optional("ASSISTANT_CRON_SECRET", "");
   },
