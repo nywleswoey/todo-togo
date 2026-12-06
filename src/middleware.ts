@@ -29,8 +29,8 @@ const BEARER_GATED_PATHS = new Set(["/api/sources/sync", "/api/assistant/tick"])
 
 async function gate(req: NextRequest): Promise<NextResponse> {
   const { pathname } = req.nextUrl;
-  // The 15-minute jobs have no PIN session. Each route checks its own bearer
-  // and does nothing when that bearer is missing or wrong.
+  // The 15-minute job and the standalone tick have no PIN session. Each route
+  // checks its own bearer and does nothing when that bearer is missing or wrong.
   if (BEARER_GATED_PATHS.has(pathname)) return NextResponse.next();
 
   // The PostHog reverse proxy is not part of the app: it must stay reachable

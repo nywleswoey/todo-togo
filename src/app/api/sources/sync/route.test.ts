@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { GET } from "@/app/api/calendar/status/route";
 import { __setInboxDb } from "@/lib/db";
 import { createTodo, listBySource } from "@/lib/todos";
@@ -11,7 +11,17 @@ import { POST } from "./route";
  * through this entrypoint, and a wrong bearer writes nothing.
  */
 
+// 7:30 AM in Singapore, the default SERVER_TZ. The route also runs the tick,
+// which calls no model before the 8:00 brief.
+const BEFORE_BRIEF = new Date("2027-02-01T23:30:00.000Z");
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(BEFORE_BRIEF);
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   delete process.env.CRON_SECRET;
   clearSyncOverrides();
   resetDb();
@@ -79,6 +89,41 @@ test("a missing or wrong bearer writes nothing, and the matching bearer runs the
       timeOfDay: "10:00",
     },
   ]);
+});
+
+// Intent: the one 15-minute schedule runs the sources sync, then the assistant tick.
+test("one scheduled call syncs the calendar, then the tick nudges the task the sync just wrote", async () => {
+  process.env.CRON_SECRET = "test-secret";
+  const db = await makeTestDb();
+  __setSyncOverrides({
+    events: [
+      {
+        id: "task-7",
+        title: "Todo: call the bank",
+        status: "confirmed",
+        date: "2027-02-02",
+        time: "07:00",
+        declined: false,
+        recurring: false,
+      },
+    ],
+  });
+
+  const res = await POST(
+    new Request("http://test/api/sources/sync", {
+      method: "POST",
+      headers: { authorization: "Bearer test-secret" },
+    }),
+  );
+
+  expect(res.status).toBe(200);
+  expect(await listBySource(db, "calendar")).toMatchObject([
+    { title: "call the bank", dueDate: "2027-02-02", timeOfDay: "07:00" },
+  ]);
+  expect(await res.json()).toMatchObject({
+    sync: { calendar: { tasks: 1, preps: 0 } },
+    tick: { brief: false, nudges: 1 },
+  });
 });
 
 test("a failed sync leaves its error on the calendar line, and a later success clears it", async () => {
