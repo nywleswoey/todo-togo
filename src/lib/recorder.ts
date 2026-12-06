@@ -3,6 +3,8 @@
  * ~30s. Feature-detects the container the device can actually produce (webm/opus
  * on Chrome/Android, mp4/AAC on iOS Safari) and reports a live input level for
  * the waveform. Client-only (uses getUserMedia / MediaRecorder / AudioContext).
+ * Audio is recorded and sent to the server rather than using the Web Speech API,
+ * which does nothing in iOS home-screen apps (WebKit bug 225298).
  */
 
 const MAX_RECORDING_MS = 30_000;
