@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { makeTestDb, resetDb } from "../../../../test/db";
+import { okJson } from "../../../../test/json";
 import { createTodo, listOpen } from "@/lib/todos";
 import { getDb } from "@/lib/db";
 import type { IntentResult } from "@/lib/intent";
@@ -40,7 +41,7 @@ test("multi-capture inserts one todo per capture with the transcript attached", 
   });
 
   const res = await POST(audioReq());
-  const body = await res.json();
+  const body = await okJson(res);
   expect(res.status).toBe(200);
   expect(body.intent).toBe("capture");
   expect(body.created).toHaveLength(2);
@@ -59,7 +60,7 @@ test("single capture returns the created row", async () => {
     captures: [{ title: "water the plants", due_date: "2026-07-31" }],
     command: null,
   });
-  const body = await (await POST(audioReq())).json();
+  const body = await okJson(await POST(audioReq()));
   expect(body.created).toHaveLength(1);
   expect(body.created[0].dueDate).toBe("2026-07-31");
 });
@@ -77,10 +78,10 @@ test("command (single, high) resolves one candidate and completes nothing", asyn
     },
   });
 
-  const body = await (await POST(audioReq())).json();
+  const body = await okJson(await POST(audioReq()));
   expect(body.intent).toBe("command");
-  expect(body.command.candidates).toHaveLength(1);
-  expect(body.command.candidates[0].id).toBe(milk.id);
+  expect(body.command?.candidates).toHaveLength(1);
+  expect(body.command?.candidates[0].id).toBe(milk.id);
   // Never auto-applied: the todo is still open.
   expect((await listOpen(getDb())).some((t) => t.id === milk.id)).toBe(true);
 });
@@ -101,11 +102,8 @@ test("ambiguous command returns multiple candidates in order", async () => {
       ],
     },
   });
-  const body = await (await POST(audioReq())).json();
-  expect(body.command.candidates.map((c: { id: string }) => c.id)).toEqual([
-    a.id,
-    b.id,
-  ]);
+  const body = await okJson(await POST(audioReq()));
+  expect(body.command?.candidates.map((c) => c.id)).toEqual([a.id, b.id]);
 });
 
 test("command with no matches returns an empty candidate list", async () => {
@@ -115,8 +113,8 @@ test("command with no matches returns an empty candidate list", async () => {
     captures: [],
     command: { action: "complete", target_phrase: "the report", candidates: [] },
   });
-  const body = await (await POST(audioReq())).json();
-  expect(body.command.candidates).toEqual([]);
+  const body = await okJson(await POST(audioReq()));
+  expect(body.command?.candidates).toEqual([]);
 });
 
 test("hallucinated candidate ids are dropped (resolved against real todos)", async () => {
@@ -133,8 +131,8 @@ test("hallucinated candidate ids are dropped (resolved against real todos)", asy
       ],
     },
   });
-  const body = await (await POST(audioReq())).json();
-  expect(body.command.candidates).toEqual([]);
+  const body = await okJson(await POST(audioReq()));
+  expect(body.command?.candidates).toEqual([]);
 });
 
 test("unknown intent writes nothing but echoes the transcript", async () => {
@@ -144,7 +142,7 @@ test("unknown intent writes nothing but echoes the transcript", async () => {
     captures: [],
     command: null,
   });
-  const body = await (await POST(audioReq())).json();
+  const body = await okJson(await POST(audioReq()));
   expect(body.intent).toBe("unknown");
   expect(body.transcript).toBe("mmphgrbl");
   expect(body.created).toEqual([]);
@@ -162,5 +160,5 @@ test("a model failure surfaces as 502 (client will offer Retry)", async () => {
   mockInterpret.mockRejectedValue(new Error("gemini down"));
   const res = await POST(audioReq());
   expect(res.status).toBe(502);
-  expect((await res.json()).error).toBe("transcription_failed");
+  expect(await res.json()).toMatchObject({ error: "transcription_failed" });
 });

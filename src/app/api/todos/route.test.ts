@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { makeTestDb, resetDb } from "../../../../test/db";
+import { okJson } from "../../../../test/json";
 import { GET, POST } from "./route";
 import { PATCH, DELETE } from "./[id]/route";
 
@@ -19,14 +20,12 @@ function post(body: unknown): Request {
 test("POST creates a todo, GET lists it", async () => {
   const created = await POST(post({ title: "buy milk", dueDate: "2026-07-26" }));
   expect(created.status).toBe(201);
-  const { todo } = await created.json();
+  const { todo } = await okJson(created);
   expect(todo.title).toBe("buy milk");
   expect(todo.dueDate).toBe("2026-07-26");
 
-  const list = await (await GET()).json();
-  expect(list.todos.map((t: { title: string }) => t.title)).toEqual([
-    "buy milk",
-  ]);
+  const list = await okJson(await GET());
+  expect(list.todos.map((t) => t.title)).toEqual(["buy milk"]);
 });
 
 test("POST with empty title is rejected", async () => {
@@ -35,7 +34,7 @@ test("POST with empty title is rejected", async () => {
 });
 
 test("PATCH status=done removes it from the open list", async () => {
-  const { todo } = await (await POST(post({ title: "finish" }))).json();
+  const { todo } = await okJson(await POST(post({ title: "finish" })));
   const patched = await PATCH(
     new Request("http://test", {
       method: "PATCH",
@@ -45,12 +44,12 @@ test("PATCH status=done removes it from the open list", async () => {
     { params: Promise.resolve({ id: todo.id }) },
   );
   expect(patched.status).toBe(200);
-  const list = await (await GET()).json();
+  const list = await okJson(await GET());
   expect(list.todos).toHaveLength(0);
 });
 
 test("PATCH edits title and due date", async () => {
-  const { todo } = await (await POST(post({ title: "old" }))).json();
+  const { todo } = await okJson(await POST(post({ title: "old" })));
   const res = await PATCH(
     new Request("http://test", {
       method: "PATCH",
@@ -59,16 +58,16 @@ test("PATCH edits title and due date", async () => {
     }),
     { params: Promise.resolve({ id: todo.id }) },
   );
-  const body = await res.json();
+  const body = await okJson(res);
   expect(body.todo.title).toBe("new");
   expect(body.todo.dueDate).toBe("2026-08-01");
 });
 
 test("DELETE removes the todo", async () => {
-  const { todo } = await (await POST(post({ title: "gone" }))).json();
+  const { todo } = await okJson(await POST(post({ title: "gone" })));
   const res = await DELETE(new Request("http://test"), {
     params: Promise.resolve({ id: todo.id }),
   });
   expect(res.status).toBe(200);
-  expect((await (await GET()).json()).todos).toHaveLength(0);
+  expect((await okJson(await GET())).todos).toHaveLength(0);
 });

@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { jsonRecord } from "../../test/json";
 import { captureEdgeException } from "./posthog-edge";
 
 /**
@@ -26,7 +27,10 @@ beforeAll(async () => {
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
     req.on("end", () => {
-      captured.push({ path: req.url ?? "", body: JSON.parse(Buffer.concat(chunks).toString()) });
+      captured.push({
+        path: req.url ?? "",
+        body: jsonRecord(JSON.parse(Buffer.concat(chunks).toString())),
+      });
       res.writeHead(sinkStatus, { "content-type": "application/json" });
       res.end("{}");
     });
