@@ -34,7 +34,6 @@ export function __setInboxDb(db: Queryable | null): void {
 }
 
 function neonPool(connectionString: string): Queryable {
-  // Built on first use, so tests that inject a db never open a connection.
   const p = new Pool({ connectionString });
   return {
     query: async <Row,>(text: string, params?: unknown[]) => {
@@ -44,6 +43,8 @@ function neonPool(connectionString: string): Queryable {
   };
 }
 
+// The Pool is built on first use because config.databaseUrl throws when
+// DATABASE_URL is unset, as in tests that inject a db or a build without it.
 export function getDb(): Queryable {
   if (override) return override;
   if (!pool) {
