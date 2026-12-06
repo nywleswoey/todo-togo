@@ -28,10 +28,9 @@ and typescript-eslint's type-checked recommended rules, plus the `no-unsafe-*`
 rules. That config replaced `next lint`, which Next 16 removes and which could
 not run non-interactively in CI.
 
-The type-checked rules started with existing violations, which are recorded in
-`eslint-suppressions.json`. CI fails on any violation outside that file. Fixing
-one removes its entry: run `npx eslint --prune-suppressions` to drop it, and
-never add to it to hide a new violation.
+The type-checked rules' baseline of existing violations is cleared, so
+`eslint-suppressions.json` is empty. CI fails on any lint violation. Fix the
+code instead of adding an entry to that file to hide one.
 
 ## Outside sources
 
