@@ -58,6 +58,8 @@ async function gate(req: NextRequest): Promise<NextResponse> {
 export const config = {
   matcher: [
     // Everything except the login page, the auth endpoint, and static assets.
-    "/((?!login|api/auth|sw.js|_next/static|_next/image|favicon.ico|icons/|manifest.webmanifest).*)",
+    // Exempt files match whole paths: a bare prefix would also skip /login-history.
+    // /login keeps Next's RSC transport forms exempt so a soft navigation to it is not redirected back to it.
+    "/((?!(?:login(?:\\.rsc|\\.segments/.+\\.segment\\.rsc)?|api/auth|sw\\.js|_next/image|favicon\\.ico|manifest\\.webmanifest)$|_next/static/|icons/).*)",
   ],
 };
