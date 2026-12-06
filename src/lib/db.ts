@@ -8,6 +8,8 @@
  */
 
 import "server-only";
+import { Pool } from "@neondatabase/serverless";
+import { config } from "./config";
 
 export interface Queryable {
   query<Row = Record<string, unknown>>(
@@ -32,23 +34,19 @@ export function __setInboxDb(db: Queryable | null): void {
 }
 
 function neonPool(connectionString: string): Queryable {
-  // Lazy import so tests that inject a db never touch the Neon driver / env.
-  // require (not dynamic import) keeps getDb synchronous for its many callers.
-  /* eslint-disable @typescript-eslint/no-require-imports */
-  const { Pool } = require("@neondatabase/serverless") as typeof import("@neondatabase/serverless");
-  /* eslint-enable @typescript-eslint/no-require-imports */
+  // Built on first use, so tests that inject a db never open a connection.
   const p = new Pool({ connectionString });
   return {
-    query: (text, params) => p.query(text, params as never) as never,
+    query: async <Row,>(text: string, params?: unknown[]) => {
+      const { rows } = await p.query<Record<string, unknown>>(text, params);
+      return { rows: rows as Row[] };
+    },
   };
 }
 
 export function getDb(): Queryable {
   if (override) return override;
   if (!pool) {
-    /* eslint-disable @typescript-eslint/no-require-imports */
-    const { config } = require("./config") as typeof import("./config");
-    /* eslint-enable @typescript-eslint/no-require-imports */
     pool = neonPool(config.databaseUrl);
   }
   return pool;
@@ -57,10 +55,7 @@ export function getDb(): Queryable {
 /** Inbox-zero's database, or null when INBOX_ZERO_DATABASE_URL is unset. */
 export function getInboxDb(): Queryable | null {
   if (inboxOverride) return inboxOverride;
-  // Read the env var here, not through config: this function runs on the sync
-  // path when no inbox database is injected, and requiring config from the
-  // bundled test build does not resolve.
-  const url = process.env.INBOX_ZERO_DATABASE_URL?.trim();
+  const url = config.inboxZeroDatabaseUrl;
   if (!url) return null;
   if (!inboxPool) inboxPool = neonPool(url);
   return inboxPool;
