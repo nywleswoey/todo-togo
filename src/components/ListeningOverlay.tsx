@@ -62,7 +62,7 @@ export default function ListeningOverlay({
 /** A rolling bar waveform fed by the recorder's level updates. */
 function Waveform({ level }: { level: number }) {
   const [bars, setBars] = useState<number[]>(() =>
-    new Array(BAR_COUNT).fill(0.05),
+    new Array<number>(BAR_COUNT).fill(0.05),
   );
   // Kept in a ref so the interval below reads the newest level without being
   // torn down and recreated on every level change. Written in an effect rather

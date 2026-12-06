@@ -3,11 +3,17 @@
  */
 import type { Todo } from "./types";
 import type { CaptureResponse } from "./capture-result";
+import { isRecord } from "./is-record";
+
+function errorText(body: unknown, field: "error" | "message"): string | undefined {
+  const value = isRecord(body) ? body[field] : undefined;
+  return typeof value === "string" ? value : undefined;
+}
 
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error ?? `Request failed (${res.status})`);
+    const body: unknown = await res.json().catch(() => null);
+    throw new Error(errorText(body, "error") ?? `Request failed (${res.status})`);
   }
   return res.json() as Promise<T>;
 }
@@ -61,9 +67,9 @@ export async function uploadCapture(blob: Blob): Promise<CaptureResponse> {
     // Transcription/interpretation failure — caller shows a Retry toast. Surface
     // the server's `message` (the real Gemini error) so the exception captured
     // in PostHog is diagnostic rather than a bare "capture_failed".
-    const body = await res.json().catch(() => ({}));
+    const body: unknown = await res.json().catch(() => null);
     throw new Error(
-      `capture_failed (${res.status}): ${body.message ?? body.error ?? "unknown"}`,
+      `capture_failed (${res.status}): ${errorText(body, "message") ?? errorText(body, "error") ?? "unknown"}`,
     );
   }
   return res.json() as Promise<CaptureResponse>;

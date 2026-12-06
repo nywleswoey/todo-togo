@@ -56,8 +56,10 @@ const INTENT_SCHEMA = {
 };
 
 /** The levels an operator may ask for — UNSPECIFIED is a placeholder, not a setting. */
-const THINKING_LEVELS = Object.values(ThinkingLevel).filter(
-  (level) => level !== ThinkingLevel.THINKING_LEVEL_UNSPECIFIED,
+const THINKING_LEVELS = new Map<string, ThinkingLevel>(
+  Object.values(ThinkingLevel)
+    .filter((level) => level !== ThinkingLevel.THINKING_LEVEL_UNSPECIFIED)
+    .map((level) => [level, level]),
 );
 
 /**
@@ -66,10 +68,10 @@ const THINKING_LEVELS = Object.values(ThinkingLevel).filter(
  */
 export function thinkingLevel(): ThinkingLevel {
   const raw = config.geminiThinkingLevel;
-  const level = THINKING_LEVELS.find((l) => l === raw.toUpperCase());
+  const level = THINKING_LEVELS.get(raw.toUpperCase());
   if (!level) {
     throw new Error(
-      `Invalid GEMINI_THINKING_LEVEL: ${raw} (expected one of ${THINKING_LEVELS.join(", ")})`,
+      `Invalid GEMINI_THINKING_LEVEL: ${raw} (expected one of ${[...THINKING_LEVELS.keys()].join(", ")})`,
     );
   }
   return level;

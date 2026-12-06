@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { verifyPin } from "@/lib/auth";
 import { config } from "@/lib/config";
+import { isRecord } from "@/lib/is-record";
 import { SESSION_COOKIE, sessionTokenFor } from "@/lib/session";
 import { captureServerEvent } from "@/lib/posthog-server";
 
@@ -11,8 +12,8 @@ const ONE_YEAR = 60 * 60 * 24 * 365;
 
 /** POST /api/auth — unlock with the PIN; sets a remembered session cookie. */
 export async function POST(req: Request) {
-  const body = await req.json().catch(() => null);
-  if (!verifyPin(body?.pin)) {
+  const body: unknown = await req.json().catch(() => null);
+  if (!verifyPin(isRecord(body) ? body.pin : undefined)) {
     return NextResponse.json({ error: "Incorrect PIN" }, { status: 401 });
   }
   const token = await sessionTokenFor(config.appPin);
@@ -31,7 +32,7 @@ export async function POST(req: Request) {
 }
 
 /** DELETE /api/auth — sign out (clears the session cookie). */
-export async function DELETE() {
+export function DELETE() {
   const res = NextResponse.json({ ok: true });
   res.cookies.set(SESSION_COOKIE, "", { path: "/", maxAge: 0 });
   return res;

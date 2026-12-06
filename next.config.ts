@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
   // the US region is fixed here, so NEXT_PUBLIC_POSTHOG_HOST only steers the
   // server-side client. PostHog's ingest paths are trailing-slash sensitive,
   // hence skipTrailingSlashRedirect below.
-  async rewrites() {
+  rewrites() {
     return [
       {
         source: "/ingest/static/:path*",

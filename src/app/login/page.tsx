@@ -26,9 +26,16 @@ export default function LoginPage() {
         router.replace("/");
         router.refresh();
       } else {
-        const body = await res.json().catch(() => ({}));
-        posthog.capture("login_failed", { reason: body.error ?? "Incorrect PIN" });
-        setError(body.error ?? "Incorrect PIN");
+        const body: unknown = await res.json().catch(() => null);
+        const reason =
+          typeof body === "object" &&
+          body !== null &&
+          "error" in body &&
+          typeof body.error === "string"
+            ? body.error
+            : "Incorrect PIN";
+        posthog.capture("login_failed", { reason });
+        setError(reason);
         setPin("");
       }
     } catch (err) {
@@ -53,7 +60,7 @@ export default function LoginPage() {
     >
       <h1 style={{ margin: 0, fontSize: 32 }}>Togo</h1>
       <form
-        onSubmit={submit}
+        onSubmit={(e) => void submit(e)}
         style={{ display: "flex", flexDirection: "column", gap: 12, width: 240 }}
       >
         <input

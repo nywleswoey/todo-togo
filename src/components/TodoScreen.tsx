@@ -208,20 +208,20 @@ export default function TodoScreen() {
     posthog.capture("voice_recording_started");
     const rec = new VoiceRecorder({
       onLevel: setLevel,
-      onComplete: async ({ blob }) => {
+      onComplete: ({ blob }) => {
         setRecPhase("thinking");
-        try {
-          handleCaptureResponse(await uploadCapture(blob));
-        } catch (err) {
-          posthog.captureException(err);
-          posthog.capture("voice_capture_failed", { reason: "upload_error" });
-          setRecPhase("idle");
-          setToast({
-            message: "Didn't catch that.",
-            variant: "warning",
-            action: { label: "Retry", onAction: startRecording },
+        uploadCapture(blob)
+          .then(handleCaptureResponse)
+          .catch((err: unknown) => {
+            posthog.captureException(err);
+            posthog.capture("voice_capture_failed", { reason: "upload_error" });
+            setRecPhase("idle");
+            setToast({
+              message: "Didn't catch that.",
+              variant: "warning",
+              action: { label: "Retry", onAction: startRecording },
+            });
           });
-        }
       },
       onError: () => {
         posthog.capture("voice_capture_failed", { reason: "recorder_error" });
@@ -302,8 +302,8 @@ export default function TodoScreen() {
               <EditRow
                 key={t.id}
                 todo={t}
-                onSave={saveEdit}
-                onDelete={remove}
+                onSave={(id, title, dueDate) => void saveEdit(id, title, dueDate)}
+                onDelete={(id) => void remove(id)}
                 onCancel={() => setEditingId(null)}
               />
             ) : isDraft(draftState, t.id) ? (
@@ -333,12 +333,12 @@ export default function TodoScreen() {
           value={draftTitle}
           onChange={(e) => setDraftTitle(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") addTodo();
+            if (e.key === "Enter") void addTodo();
           }}
           aria-label="New todo title"
         />
         {draftTitle.trim() ? (
-          <button className={styles.btnPrimary} onClick={addTodo}>
+          <button className={styles.btnPrimary} onClick={() => void addTodo()}>
             Add
           </button>
         ) : (
