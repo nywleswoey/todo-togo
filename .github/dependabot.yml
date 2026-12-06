@@ -13,13 +13,14 @@ updates:
       prefix: "chore(deps)"
       prefix-development: "chore(deps-dev)"
     ignore:
-      # typescript-eslint refuses to load on TS >= 7.0, and it reaches us through
-      # eslint-config-next, so a TS major takes `npm run lint` down with it.
-      # Lift this once typescript-eslint ships TS 7 support.
+      # typescript-eslint 8.74 supports TypeScript below 6.1, and it reaches us
+      # through eslint-config-next, so 6.1+ takes `npm run lint` down with it.
+      # TypeScript 6.0 can still arrive as a major left for a person.
+      # Drop this once typescript-eslint supports TypeScript 7.
       # https://github.com/typescript-eslint/typescript-eslint/issues/10940
       - dependency-name: typescript
-        update-types:
-          - version-update:semver-major
+        versions:
+          - ">=6.1.0"
     groups:
       # Everything low-risk lands as a single PR per week.
       production-minor-patch:
