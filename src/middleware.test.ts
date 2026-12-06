@@ -16,13 +16,13 @@ function req(path: string, headers: Record<string, string> = {}): NextRequest {
   return new NextRequest(`http://localhost:3000${path}`, { headers });
 }
 
-/** The headers middleware forwards upstream (Next encodes them on the response). */
 function redirectLocation(res: Response): string {
   const location = res.headers.get("location");
   if (location === null) throw new Error(`expected a redirect, got ${res.status} with no location`);
   return location;
 }
 
+/** The headers middleware forwards upstream (Next encodes them on the response). */
 function forwardedHeaders(res: Response): string[] {
   return (res.headers.get("x-middleware-override-headers") ?? "")
     .split(",")
