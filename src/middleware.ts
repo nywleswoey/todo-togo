@@ -59,6 +59,7 @@ export const config = {
   matcher: [
     // Everything except the login page, the auth endpoint, and static assets.
     // Exempt files match whole paths: a bare prefix would also skip /login-history.
-    "/((?!(?:login|api/auth|sw\\.js|_next/image|favicon\\.ico|manifest\\.webmanifest)$|_next/static/|icons/).*)",
+    // /login keeps Next's RSC transport forms exempt so a soft navigation to it is not redirected back to it.
+    "/((?!(?:login(?:\\.rsc|\\.segments/.+\\.segment\\.rsc)?|api/auth|sw\\.js|_next/image|favicon\\.ico|manifest\\.webmanifest)$|_next/static/|icons/).*)",
   ],
 };

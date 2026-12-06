@@ -8,6 +8,8 @@ const matches = (url: string) => unstable_doesMiddlewareMatch({ config, url });
 
 test.each([
   "/login",
+  "/login.rsc",
+  "/login.segments/_tree.segment.rsc",
   "/api/auth",
   "/sw.js",
   "/manifest.webmanifest",
@@ -23,6 +25,7 @@ test.each([
   "/",
   "/todos",
   "/login-history",
+  "/login-history.rsc",
   "/api/authz",
   "/api/auth/extra",
   "/sw.jsx",
