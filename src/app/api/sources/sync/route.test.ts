@@ -12,13 +12,13 @@ import { POST } from "./route";
  */
 
 afterEach(() => {
-  delete process.env.ASSISTANT_CRON_SECRET;
+  delete process.env.CRON_SECRET;
   clearSyncOverrides();
   resetDb();
 });
 
-test("a missing or wrong bearer writes nothing, and the matching bearer runs the sync the 15-minute workflow calls", async () => {
-  process.env.ASSISTANT_CRON_SECRET = "test-secret";
+test("a missing or wrong bearer writes nothing, and the matching bearer runs the sync the 15-minute schedule calls", async () => {
+  process.env.CRON_SECRET = "test-secret";
   const db = await makeTestDb();
   const chore = await createTodo(db, {
     title: "Pay rent",
@@ -82,7 +82,7 @@ test("a missing or wrong bearer writes nothing, and the matching bearer runs the
 });
 
 test("a failed sync leaves its error on the calendar line, and a later success clears it", async () => {
-  process.env.ASSISTANT_CRON_SECRET = "test-secret";
+  process.env.CRON_SECRET = "test-secret";
   await makeTestDb();
   __setInboxDb({
     query: () => Promise.reject(new Error("inbox down")),
