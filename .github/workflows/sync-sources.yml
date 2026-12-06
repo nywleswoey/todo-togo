@@ -2,8 +2,10 @@ name: Sync sources
 
 on:
   schedule:
-    # Every 15 minutes. GitHub runs this only from the default branch.
-    - cron: "*/15 * * * *"
+    # Every 15 minutes, off the hour: GitHub delays scheduled runs at the
+    # start of each hour and drops some under load. GitHub runs this only
+    # from the default branch.
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 
 permissions:
