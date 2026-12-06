@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import posthog from "posthog-js";
+import { isRecord } from "@/lib/is-record";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -28,10 +29,7 @@ export default function LoginPage() {
       } else {
         const body: unknown = await res.json().catch(() => null);
         const reason =
-          typeof body === "object" &&
-          body !== null &&
-          "error" in body &&
-          typeof body.error === "string"
+          isRecord(body) && typeof body.error === "string"
             ? body.error
             : "Incorrect PIN";
         posthog.capture("login_failed", { reason });
