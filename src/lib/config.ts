@@ -29,6 +29,10 @@ export const config = {
   get databaseUrl() {
     return required("DATABASE_URL");
   },
+  /** Inbox-zero's database; blank means none. */
+  get inboxZeroDatabaseUrl() {
+    return optionalOrNull("INBOX_ZERO_DATABASE_URL");
+  },
   get geminiApiKey() {
     return required("GEMINI_API_KEY");
   },

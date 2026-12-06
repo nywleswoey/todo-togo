@@ -41,7 +41,10 @@ async function main() {
   const pool = new Pool({ connectionString });
   try {
     await applySchema({
-      query: (text, params) => pool.query(text, params as never) as never,
+      query: async <Row,>(text: string, params?: unknown[]) => {
+        const { rows } = await pool.query<Record<string, unknown>>(text, params);
+        return { rows: rows as Row[] };
+      },
     });
     console.log("Schema applied.");
   } finally {
