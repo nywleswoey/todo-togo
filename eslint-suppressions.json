@@ -1,9 +1,4 @@
 {
-  "next.config.ts": {
-    "@typescript-eslint/require-await": {
-      "count": 1
-    }
-  },
   "src/app/api/analytics.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 2
@@ -13,17 +8,6 @@
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 7
-    }
-  },
-  "src/app/api/auth/route.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
-    },
-    "@typescript-eslint/require-await": {
-      "count": 1
     }
   },
   "src/app/api/capture/gemini-failure.test.ts": {
@@ -54,60 +38,6 @@
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 10
-    }
-  },
-  "src/app/api/todos/route.ts": {
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 7
-    },
-    "@typescript-eslint/no-unsafe-call": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 7
-    }
-  },
-  "src/app/login/page.tsx": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
-    }
-  },
-  "src/components/ListeningOverlay.tsx": {
-    "@typescript-eslint/no-unsafe-return": {
-      "count": 1
-    }
-  },
-  "src/components/TodoScreen.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
-    "@typescript-eslint/no-misused-promises": {
-      "count": 4
-    }
-  },
-  "src/lib/api.ts": {
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 3
-    }
-  },
-  "src/lib/interpreters/gemini.ts": {
-    "@typescript-eslint/no-unsafe-enum-comparison": {
-      "count": 1
     }
   },
   "src/lib/posthog-edge.test.ts": {

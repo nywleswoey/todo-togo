@@ -1,4 +1,5 @@
 import { zonedClock } from "../date";
+import { isRecord } from "../is-record";
 import type { CalendarEvent } from "./calendar";
 
 const LIST_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
@@ -29,58 +30,37 @@ export function googleAuthorizeUrl(input: {
   return url.toString();
 }
 
-interface GoogleDate {
-  dateTime?: string;
-  date?: string;
-}
-
-interface GoogleAttendee {
-  self?: boolean;
-  responseStatus?: string;
-}
-
-interface GoogleEvent {
-  id?: string;
-  status?: string;
-  summary?: string;
-  start?: GoogleDate;
-  attendees?: GoogleAttendee[];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
 function parseGoogleEvent(
   raw: unknown,
   timeZone: string,
 ): CalendarEvent | null {
   if (!isRecord(raw) || typeof raw.id !== "string" || !raw.id) return null;
   const id = raw.id;
-  const event = raw as GoogleEvent;
+  const start = isRecord(raw.start) ? raw.start : {};
   const status =
-    event.status === "cancelled" || event.status === "tentative"
-      ? event.status
+    raw.status === "cancelled" || raw.status === "tentative"
+      ? raw.status
       : "confirmed";
   let date: string | null = null;
   let time: string | null = null;
-  if (event.start?.dateTime) {
-    const instant = new Date(event.start.dateTime);
+  if (typeof start.dateTime === "string" && start.dateTime) {
+    const instant = new Date(start.dateTime);
     if (!Number.isNaN(instant.getTime())) {
       const zoned = zonedClock(instant, timeZone);
       date = zoned.date;
       time = zoned.time;
     }
-  } else if (event.start?.date && /^\d{4}-\d{2}-\d{2}$/.test(event.start.date)) {
-    date = event.start.date;
+  } else if (typeof start.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(start.date)) {
+    date = start.date;
   }
-  const declined = (event.attendees ?? []).some(
-    (attendee) => attendee.self === true && attendee.responseStatus === "declined",
+  const declined = (Array.isArray(raw.attendees) ? raw.attendees : []).some(
+    (attendee) =>
+      isRecord(attendee) && attendee.self === true && attendee.responseStatus === "declined",
   );
   const recurringId = raw.recurringEventId;
   return {
     id,
-    title: typeof event.summary === "string" ? event.summary : "",
+    title: typeof raw.summary === "string" ? raw.summary : "",
     status,
     date,
     time,

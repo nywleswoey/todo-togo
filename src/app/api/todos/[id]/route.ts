@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { isRecord } from "@/lib/is-record";
 import { changeTodoStatus, StatusChangeError } from "@/lib/todo-status";
 import { deleteTodo, getTodo, updateTodo } from "@/lib/todos";
 import type { TodoStatus } from "@/lib/types";
@@ -7,10 +8,6 @@ import { captureServerEvent } from "@/lib/posthog-server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
 
 function isStatus(value: unknown): value is TodoStatus {
   return value === "open" || value === "done" || value === "archived";
