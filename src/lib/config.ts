@@ -60,9 +60,12 @@ export const config = {
   get googleClientSecret() {
     return optionalOrNull("GOOGLE_CLIENT_SECRET");
   },
-  /** Bearer for POST /api/sources/sync. Empty writes nothing. */
-  get assistantCronSecret() {
-    return optional("ASSISTANT_CRON_SECRET", "");
+  /**
+   * Bearer for POST /api/sources/sync. Empty writes nothing. The schedule in
+   * vercel.json sends only a variable with exactly this name.
+   */
+  get cronSecret() {
+    return optional("CRON_SECRET", "");
   },
   // The self-confirm delay is a client-side build-tune — see SELF_CONFIRM_MS in
   // src/lib/drafts.ts (NEXT_PUBLIC_SELF_CONFIRM_MS), not read on the server.
