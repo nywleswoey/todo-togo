@@ -7,13 +7,12 @@ import { config } from "./config";
 import { todayInTz } from "./date";
 import { addSuggestion } from "./suggestions";
 import { createTodo } from "./todos";
-import { parseTodayResponse, parseTodoEnvelope, parseTodoList } from "./parse-api";
+import { parseTodayResponse, parseTodoEnvelope, parseTodosEnvelope } from "./parse-api";
 import { getDb } from "./db";
-import { isRecord } from "./is-record";
 import { TODO_SOURCES } from "./types";
 
 // Intent: the client parsers must accept everything the real routes send
-// today (TOT-67 client-parsers: a stricter parser would empty the list).
+// today; a stricter parser would empty the list.
 
 beforeEach(async () => {
   await makeTestDb();
@@ -29,8 +28,7 @@ function json(method: string, body: unknown): Request {
 }
 
 async function listedTodos() {
-  const body: unknown = await (await getTodos()).json();
-  return parseTodoList(isRecord(body) ? body.todos : undefined);
+  return parseTodosEnvelope(await (await getTodos()).json());
 }
 
 async function seedEachSource() {

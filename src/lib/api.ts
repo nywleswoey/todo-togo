@@ -7,7 +7,7 @@ import { isRecord } from "./is-record";
 import {
   parseCaptureResponse,
   parseTodoEnvelope,
-  parseTodoList,
+  parseTodosEnvelope,
 } from "./parse-api";
 
 function errorText(body: unknown, field: "error" | "message"): string | undefined {
@@ -24,8 +24,7 @@ async function json(res: Response): Promise<unknown> {
 }
 
 export async function fetchTodos(): Promise<Todo[]> {
-  const body = await json(await fetch("/api/todos"));
-  return parseTodoList(isRecord(body) ? body.todos : undefined);
+  return parseTodosEnvelope(await json(await fetch("/api/todos")));
 }
 
 export async function createTodoApi(input: {

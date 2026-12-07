@@ -92,8 +92,12 @@ function parseTodo(value: unknown): Todo {
   };
 }
 
-export function parseTodoList(value: unknown): Todo[] {
+function parseTodoList(value: unknown): Todo[] {
   return list(value, "todos").map(parseTodo);
+}
+
+export function parseTodosEnvelope(value: unknown): Todo[] {
+  return parseTodoList(record(value, "todos response").todos);
 }
 
 function parseCandidate(value: unknown): Candidate {
