@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vi
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { NextRequest } from "next/server";
+import { jsonRecord } from "../test/json";
 
 /**
  * The gate's own errors are unreported unless the middleware wrapper catches
@@ -12,9 +13,7 @@ import { NextRequest } from "next/server";
 
 vi.mock("@/lib/session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/session")>()),
-  isValidSession: async () => {
-    throw new RangeError("gate exploded");
-  },
+  isValidSession: () => Promise.reject(new RangeError("gate exploded")),
 }));
 
 const { middleware } = await import("./middleware");
@@ -27,7 +26,7 @@ beforeAll(async () => {
     const chunks: Buffer[] = [];
     req.on("data", (c: Buffer) => chunks.push(c));
     req.on("end", () => {
-      captured.push(JSON.parse(Buffer.concat(chunks).toString()));
+      captured.push(jsonRecord(JSON.parse(Buffer.concat(chunks).toString())));
       res.writeHead(200, { "content-type": "application/json" });
       res.end("{}");
     });

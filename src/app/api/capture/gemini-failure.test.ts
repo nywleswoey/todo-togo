@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { makeTestDb, resetDb } from "../../../../test/db";
+import { jsonRecord } from "../../../../test/json";
 import { listOpen } from "@/lib/todos";
 import { getDb } from "@/lib/db";
 import { uploadCapture } from "@/lib/api";
@@ -67,13 +68,14 @@ function stubFetch(google: { status: number; body: unknown }) {
   vi.stubGlobal(
     "fetch",
     async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-      const url = typeof input === "string" ? input : input.toString();
+      const url = input instanceof Request ? input.url : input.toString();
 
       if (url.includes(GOOGLE)) {
-        seen.push({
-          url,
-          body: JSON.parse(String(init?.body ?? "{}")),
-        });
+        const body = init?.body ?? "{}";
+        if (typeof body !== "string") {
+          throw new Error(`unexpected Google request body: ${typeof body}`);
+        }
+        seen.push({ url, body: jsonRecord(JSON.parse(body)) });
         return new Response(JSON.stringify(google.body), {
           status: google.status,
           headers: { "content-type": "application/json" },
@@ -193,7 +195,7 @@ test("an unsupported GEMINI_THINKING_LEVEL fails before anything reaches Google"
 
   // No request at all — the typo is caught here, not as an opaque 400 from Google.
   expect(seen).toHaveLength(0);
-  const [, err] = logged.mock.calls[0];
+  const [, err] = logged.mock.calls[0] as unknown[];
   expect(String((err as Error).message)).toMatch(
     /Invalid GEMINI_THINKING_LEVEL: none/,
   );
@@ -210,7 +212,7 @@ test("a 429 quota error is logged server-side and carried into the client except
 
   // Server side: the real Gemini error reaches the Vercel function logs.
   expect(logged).toHaveBeenCalledOnce();
-  const [prefix, err] = logged.mock.calls[0];
+  const [prefix, err] = logged.mock.calls[0] as unknown[];
   expect(prefix).toBe("[capture] interpretAudio failed:");
   expect(String((err as Error).message)).toMatch(/RESOURCE_EXHAUSTED/);
 

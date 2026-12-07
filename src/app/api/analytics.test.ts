@@ -3,11 +3,25 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { gunzipSync } from "node:zlib";
 import { makeTestDb, resetDb } from "../../../test/db";
-import type { IntentResult } from "@/lib/intent";
+import { jsonRecord, okJson } from "../../../test/json";
 
 // The interpreter seam is stubbed — the voice path is exercised without a model.
 vi.mock("@/lib/interpreter", () => ({ interpretAudio: vi.fn() }));
 import { interpretAudio } from "@/lib/interpreter";
+
+// after() only runs inside a request scope, so the deferred PostHog sends are
+// collected here and awaited by flushDeferred() instead of waited for by time.
+const deferred: Promise<unknown>[] = [];
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: () => unknown) => {
+    deferred.push(Promise.resolve().then(task));
+  },
+}));
+
+async function flushDeferred(): Promise<void> {
+  await Promise.all(deferred.splice(0));
+}
 
 /**
  * End-to-end check of the server-side PostHog instrumentation.
@@ -19,10 +33,10 @@ import { interpretAudio } from "@/lib/interpreter";
 
 interface Ingested {
   path: string;
-  apiKey: string;
-  event: string;
-  properties: Record<string, unknown>;
-  distinctId: string;
+  apiKey: unknown;
+  event: unknown;
+  properties: unknown;
+  distinctId: unknown;
 }
 
 const ingested: Ingested[] = [];
@@ -44,8 +58,10 @@ beforeAll(async () => {
           ? gunzipSync(raw).toString("utf8")
           : raw.toString("utf8");
       try {
-        const parsed = JSON.parse(body);
-        for (const item of parsed.batch ?? []) {
+        const parsed = jsonRecord(JSON.parse(body));
+        const batch = Array.isArray(parsed.batch) ? parsed.batch : [];
+        for (const entry of batch) {
+          const item = jsonRecord(entry);
           const hit: Ingested = {
             path: req.url ?? "",
             apiKey: parsed.api_key,
@@ -85,6 +101,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await makeTestDb();
   ingested.length = 0;
+  deferred.length = 0;
   vi.mocked(interpretAudio).mockReset();
 });
 afterEach(() => resetDb());
@@ -118,7 +135,7 @@ test("todo create / status change / delete each ship an event to PostHog", async
     json("http://test/api/todos", { title: "buy milk", dueDate: "2026-08-01" }),
   );
   expect(created.status).toBe(201);
-  const { todo } = await created.json();
+  const { todo } = await okJson(created);
 
   await PATCH(json("http://test", { status: "done" }), {
     params: Promise.resolve({ id: todo.id }),
@@ -156,7 +173,7 @@ test("a rejected todo create ships no event", async () => {
   const { POST } = await import("./todos/route");
   const res = await POST(json("http://test/api/todos", { title: "   " }));
   expect(res.status).toBe(400);
-  await new Promise((r) => setTimeout(r, 300));
+  await flushDeferred();
   expect(ingested).toEqual([]);
 });
 
@@ -169,7 +186,7 @@ test("voice capture ships the intent and the number of todos created", async () 
       { title: "call the dentist", due_date: "2026-07-26" },
     ],
     command: null,
-  } as IntentResult);
+  });
 
   const { POST } = await import("./capture/route");
   const fd = new FormData();
@@ -197,7 +214,7 @@ test("a failed transcription ships no capture event", async () => {
     new Request("http://test/api/capture", { method: "POST", body: fd }),
   );
   expect(res.status).toBe(502);
-  await new Promise((r) => setTimeout(r, 300));
+  await flushDeferred();
   expect(ingested).toEqual([]);
 });
 
@@ -206,13 +223,13 @@ test("login ships exactly one event, and a wrong PIN ships none", async () => {
 
   const bad = await POST(json("http://test/api/auth", { pin: "0000" }));
   expect(bad.status).toBe(401);
-  await new Promise((r) => setTimeout(r, 300));
+  await flushDeferred();
   expect(ingested).toEqual([]);
 
   const ok = await POST(json("http://test/api/auth", { pin: "1357" }));
   expect(ok.status).toBe(200);
   const events = await settle(1);
-  await new Promise((r) => setTimeout(r, 300));
+  await flushDeferred();
   expect(events.map((e) => e.event)).toEqual(["user_logged_in"]);
 });
 
@@ -222,7 +239,7 @@ test("an uncaught server error ships a $exception via onRequestError", async () 
   const savedRuntime = process.env.NEXT_RUNTIME;
   process.env.NEXT_RUNTIME = "nodejs";
   try {
-    await onRequestError!(
+    await onRequestError(
       new Error("boom"),
       { path: "/api/todos", method: "POST", headers: {} },
       {
@@ -250,7 +267,7 @@ test("with no project token configured, nothing is sent and routes still work", 
     const { POST } = await import("./todos/route");
     const res = await POST(json("http://test/api/todos", { title: "no analytics" }));
     expect(res.status).toBe(201);
-    await new Promise((r) => setTimeout(r, 300));
+    await flushDeferred();
     expect(ingested).toEqual([]);
   } finally {
     process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN = saved;

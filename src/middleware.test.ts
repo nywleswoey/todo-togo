@@ -16,6 +16,12 @@ function req(path: string, headers: Record<string, string> = {}): NextRequest {
   return new NextRequest(`http://localhost:3000${path}`, { headers });
 }
 
+function redirectLocation(res: Response): string {
+  const location = res.headers.get("location");
+  if (location === null) throw new Error(`expected a redirect, got ${res.status} with no location`);
+  return location;
+}
+
 /** The headers middleware forwards upstream (Next encodes them on the response). */
 function forwardedHeaders(res: Response): string[] {
   return (res.headers.get("x-middleware-override-headers") ?? "")
@@ -65,12 +71,12 @@ test("the session cookie never reaches the third-party ingest host", async () =>
 test("a path that merely starts with the word ingest is still gated", async () => {
   const res = await middleware(req("/ingestion-secrets"));
   expect(res.status).toBe(307);
-  expect(new URL(res.headers.get("location")!).pathname).toBe("/login");
+  expect(new URL(redirectLocation(res)).pathname).toBe("/login");
 });
 
 test("app routes are still gated behind the PIN session", async () => {
   const locked = await middleware(req("/"));
-  expect(new URL(locked.headers.get("location")!).pathname).toBe("/login");
+  expect(new URL(redirectLocation(locked)).pathname).toBe("/login");
 
   const api = await middleware(req("/api/todos"));
   expect(api.status).toBe(401);

@@ -65,7 +65,8 @@ test("updateTodo edits title/date and bumps updated_at", async () => {
   });
   expect(updated?.title).toBe("new");
   expect(updated?.dueDate).toBe("2026-07-28");
-  expect(new Date(updated!.updatedAt).getTime()).toBeGreaterThanOrEqual(
+  if (!updated) throw new Error("updateTodo returned no todo");
+  expect(new Date(updated.updatedAt).getTime()).toBeGreaterThanOrEqual(
     new Date(t.updatedAt).getTime(),
   );
 });
