@@ -1,12 +1,12 @@
 import { addDays } from "./date";
-import type { Todo, TodoPriority } from "./types";
+import { TODO_PRIORITIES, type Todo, type TodoPriority } from "./types";
 
 /** The morning brief names at most this many picks. */
 const TODAY_CAP = 3;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-const PRIORITIES = new Set<TodoPriority>(["high", "normal", "low"]);
+const PRIORITIES = new Set<TodoPriority>(TODO_PRIORITIES);
 
 export interface ModelPlan {
   ranks: { id: string; priority: TodoPriority }[];

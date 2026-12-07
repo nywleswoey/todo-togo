@@ -1,18 +1,21 @@
 /**
  * Parsers for the JSON the app's own endpoints send. The client reads each
- * response as `unknown` and parses it once here; a shape mismatch throws.
+ * response as `unknown` and parses it once here. A missing field or an unknown
+ * enum value throws; an unrecognized recurrence and an absent capture command
+ * read as null, as the server never treats them as required.
  * Client-safe (no server-only).
  */
 import type { CaptureResponse } from "./capture-result";
-import type { Candidate, Intent } from "./intent";
+import { INTENTS, type Candidate } from "./intent";
 import { isRecord } from "./is-record";
-import type {
-  Recurrence,
-  SuggestionKind,
-  Todo,
-  TodoPriority,
-  TodoSource,
-  TodoStatus,
+import {
+  SUGGESTION_KINDS,
+  TODO_PRIORITIES,
+  TODO_SOURCES,
+  TODO_STATUSES,
+  type Recurrence,
+  type SuggestionKind,
+  type Todo,
 } from "./types";
 
 interface TodaySuggestion {
@@ -27,19 +30,6 @@ export interface TodayResponse {
   todos: Todo[];
   suggestions: TodaySuggestion[];
 }
-
-const STATUSES: readonly TodoStatus[] = ["open", "done", "archived"];
-const PRIORITIES: readonly TodoPriority[] = ["high", "normal", "low"];
-const SOURCES: readonly TodoSource[] = [
-  "voice",
-  "tap",
-  "email",
-  "chore",
-  "calendar",
-  "claude",
-];
-const SUGGESTION_KINDS: readonly SuggestionKind[] = ["complete", "delete"];
-const INTENTS: readonly Intent[] = ["capture", "command", "unknown"];
 
 function fail(what: string): never {
   throw new Error(`Unexpected ${what} in server response`);
@@ -69,6 +59,7 @@ function record(value: unknown, what: string): Record<string, unknown> {
   return isRecord(value) ? value : fail(what);
 }
 
+/** Lenient on purpose: an unrecognized recurrence reads as null, not an error. */
 function parseRecurrence(value: unknown): Recurrence | null {
   if (!isRecord(value)) return null;
   const { freq, weekday, month, day } = value;
@@ -86,13 +77,13 @@ function parseTodo(value: unknown): Todo {
   return {
     id: str(t.id, "todo id"),
     title: str(t.title, "todo title"),
-    status: oneOf(t.status, STATUSES, "todo status"),
+    status: oneOf(t.status, TODO_STATUSES, "todo status"),
     dueDate: strOrNull(t.dueDate, "todo dueDate"),
     sourceTranscript: strOrNull(t.sourceTranscript, "todo sourceTranscript"),
-    priority: oneOf(t.priority, PRIORITIES, "todo priority"),
+    priority: oneOf(t.priority, TODO_PRIORITIES, "todo priority"),
     timeOfDay: strOrNull(t.timeOfDay, "todo timeOfDay"),
     snoozedUntil: strOrNull(t.snoozedUntil, "todo snoozedUntil"),
-    source: oneOf(t.source, SOURCES, "todo source"),
+    source: oneOf(t.source, TODO_SOURCES, "todo source"),
     sourceLink: strOrNull(t.sourceLink, "todo sourceLink"),
     sourceDetail: strOrNull(t.sourceDetail, "todo sourceDetail"),
     recurrence: parseRecurrence(t.recurrence),

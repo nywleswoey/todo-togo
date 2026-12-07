@@ -3,14 +3,14 @@ import { getDb } from "@/lib/db";
 import { isRecord } from "@/lib/is-record";
 import { changeTodoStatus, StatusChangeError } from "@/lib/todo-status";
 import { deleteTodo, getTodo, updateTodo } from "@/lib/todos";
-import type { TodoStatus } from "@/lib/types";
+import { TODO_STATUSES, type TodoStatus } from "@/lib/types";
 import { captureServerEvent } from "@/lib/posthog-server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 function isStatus(value: unknown): value is TodoStatus {
-  return value === "open" || value === "done" || value === "archived";
+  return TODO_STATUSES.some((status) => status === value);
 }
 
 /**

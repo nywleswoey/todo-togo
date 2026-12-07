@@ -6,7 +6,8 @@ import type { Recurrence } from "./types";
  * Client-safe (no server-only) — the UI renders from these types too.
  */
 
-export type Intent = "capture" | "command" | "unknown";
+export const INTENTS = ["capture", "command", "unknown"] as const;
+export type Intent = (typeof INTENTS)[number];
 type Confidence = "high" | "low";
 
 interface Capture {
