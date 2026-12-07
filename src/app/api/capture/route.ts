@@ -51,7 +51,7 @@ export async function POST(req: Request) {
     // Vercel function logs — the JSON `message` alone never reaches them.
     console.error("[capture] interpretAudio failed:", err);
     return NextResponse.json(
-      { error: "transcription_failed", message: (err as Error).message },
+      { error: "transcription_failed", message: err instanceof Error ? err.message : String(err) },
       { status: 502 },
     );
   }

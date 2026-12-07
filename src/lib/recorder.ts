@@ -101,7 +101,7 @@ export class VoiceRecorder {
         this.finalize();
       }
     } catch (err) {
-      this.cb.onError?.(err as Error);
+      this.cb.onError?.(err instanceof Error ? err : new Error(String(err)));
     }
   }
 

@@ -2,27 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { Todo } from "@/lib/types";
+import { parseTodayResponse, type TodayResponse } from "@/lib/parse-api";
 import { formatDue } from "@/lib/date";
 import RemindersButton from "./RemindersButton";
 import styles from "./TodayScreen.module.css";
 
-interface TodaySuggestion {
-  id: string;
-  todoId: string;
-  kind: "complete" | "delete";
-  title: string;
-}
-
-interface TodayResponse {
-  date: string;
-  todos: Todo[];
-  suggestions: TodaySuggestion[];
-}
-
-async function readJson<T>(res: Response): Promise<T> {
+async function readToday(): Promise<TodayResponse> {
+  const res = await fetch("/api/today");
   if (!res.ok) throw new Error(`Request failed (${res.status})`);
-  return res.json() as Promise<T>;
+  return parseTodayResponse(await res.json());
 }
 
 /** Brief and check-in open this view. Each control applies in one tap. */
@@ -31,16 +19,11 @@ export default function TodayScreen() {
   const [error, setError] = useState<string | null>(null);
 
   async function reload() {
-    const next = await readJson<TodayResponse>(await fetch("/api/today"));
-    setData(next);
+    setData(await readToday());
   }
 
   useEffect(() => {
-    fetch("/api/today")
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`Request failed (${res.status})`);
-        return res.json() as Promise<TodayResponse>;
-      })
+    readToday()
       .then(setData)
       .catch(() => setError("Could not load today."));
   }, []);
