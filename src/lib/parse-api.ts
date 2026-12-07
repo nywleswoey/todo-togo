@@ -6,7 +6,7 @@
  * Client-safe (no server-only).
  */
 import type { CaptureResponse } from "./capture-result";
-import { INTENTS, type Candidate } from "./intent";
+import { CONFIDENCES, INTENTS, type Candidate } from "./intent";
 import { isRecord } from "./is-record";
 import {
   SUGGESTION_KINDS,
@@ -101,7 +101,7 @@ function parseCandidate(value: unknown): Candidate {
   return {
     id: str(c.id, "candidate id"),
     title: str(c.title, "candidate title"),
-    confidence: oneOf(c.confidence, ["high", "low"], "candidate confidence"),
+    confidence: oneOf(c.confidence, CONFIDENCES, "candidate confidence"),
   };
 }
 

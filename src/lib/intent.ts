@@ -8,7 +8,8 @@ import type { Recurrence } from "./types";
 
 export const INTENTS = ["capture", "command", "unknown"] as const;
 export type Intent = (typeof INTENTS)[number];
-type Confidence = "high" | "low";
+export const CONFIDENCES = ["high", "low"] as const;
+type Confidence = (typeof CONFIDENCES)[number];
 
 interface Capture {
   title: string;
