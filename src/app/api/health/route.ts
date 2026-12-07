@@ -13,7 +13,7 @@ export async function GET() {
     return NextResponse.json({ status: "ok", db: dbOk });
   } catch (err) {
     return NextResponse.json(
-      { status: "error", db: false, error: (err as Error).message },
+      { status: "error", db: false, error: err instanceof Error ? err.message : String(err) },
       { status: 503 },
     );
   }

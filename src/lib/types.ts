@@ -3,21 +3,26 @@
  * access and client components import this module.
  */
 
-export type TodoStatus = "open" | "done" | "archived";
+export const TODO_STATUSES = ["open", "done", "archived"] as const;
+export type TodoStatus = (typeof TODO_STATUSES)[number];
 
 /** Assistant-set. Capture and the tap editor do not choose it. */
-export type TodoPriority = "high" | "normal" | "low";
+export const TODO_PRIORITIES = ["high", "normal", "low"] as const;
+export type TodoPriority = (typeof TODO_PRIORITIES)[number];
 
-export type TodoSource =
-  | "voice"
-  | "tap"
-  | "email"
-  | "chore"
-  | "calendar"
-  | "claude";
+export const TODO_SOURCES = [
+  "voice",
+  "tap",
+  "email",
+  "chore",
+  "calendar",
+  "claude",
+] as const;
+export type TodoSource = (typeof TODO_SOURCES)[number];
 
 /** A proposal that stays until it is tapped. Ranking, moves and merges are not proposals. */
-export type SuggestionKind = "complete" | "delete";
+export const SUGGESTION_KINDS = ["complete", "delete"] as const;
+export type SuggestionKind = (typeof SUGGESTION_KINDS)[number];
 
 /** A chore schedule. weekday is 0=Sunday .. 6=Saturday. day is the day of the month. */
 export type Recurrence =

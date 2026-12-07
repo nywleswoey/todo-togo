@@ -2,8 +2,9 @@
  * Subscribe this browser to assistant pushes. The public key is fetched after
  * the tap; the private key stays on the server.
  */
+import { parsePublicKey } from "./parse-api";
 
-function urlBase64ToUint8Array(value: string): Uint8Array {
+function urlBase64ToUint8Array(value: string): Uint8Array<ArrayBuffer> {
   const padded = value + "=".repeat((4 - (value.length % 4)) % 4);
   const base64 = padded.replace(/-/g, "+").replace(/_/g, "/");
   const raw = atob(base64);
@@ -27,15 +28,15 @@ export async function turnOnReminders(): Promise<RemindersResult> {
   const keyRes = await fetch("/api/push/key");
   if (keyRes.status === 503) return "unconfigured";
   if (!keyRes.ok) return "unconfigured";
-  const body = (await keyRes.json()) as { publicKey?: string };
-  if (!body.publicKey) return "unconfigured";
+  const publicKey = parsePublicKey(await keyRes.json());
+  if (!publicKey) return "unconfigured";
   const registration = await navigator.serviceWorker.register("/sw.js");
   const existing = await registration.pushManager.getSubscription();
   const subscription =
     existing ??
     (await registration.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(body.publicKey) as BufferSource,
+      applicationServerKey: urlBase64ToUint8Array(publicKey),
     }));
   const json = subscription.toJSON();
   const saved = await fetch("/api/push/subscriptions", {
