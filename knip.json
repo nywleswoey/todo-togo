@@ -1,4 +1,3 @@
 {
-  "vitest": false,
-  "entry": ["src/**/*.test.{ts,tsx}", "test/**/*.ts", "vitest.config.ts", "public/sw.js"]
+  "entry": ["public/sw.js"]
 }
