@@ -36,11 +36,14 @@ interface ToastState {
   action?: ToastAction;
 }
 
+/** The open editor: which todo, and the title and due date it opens with. */
+type Editing = Pick<Todo, "id" | "title" | "dueDate">;
+
 /** The one screen: open todos, sorted, tap-managed, plus push-to-talk capture. */
 export default function TodoScreen() {
   const [todos, setTodos] = useState<Todo[]>([]);
   const [loading, setLoading] = useState(true);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
 
   const [recPhase, setRecPhase] = useState<RecPhase>("idle");
@@ -108,34 +111,61 @@ export default function TodoScreen() {
     posthog.capture("draft_kept");
   }
 
-  function discardDraft(id: string) {
-    clearTimer(id);
-    dispatchDraft({ type: "discard", id });
+  function discardDraft(todo: Todo) {
+    clearTimer(todo.id);
+    dispatchDraft({ type: "discard", id: todo.id });
     posthog.capture("draft_discarded");
-    void remove(id);
+    void remove(todo);
   }
 
-  async function reload() {
-    setTodos(await fetchTodos());
+  /**
+   * A write failed: undo its optimistic change, say so, and resync with the
+   * server, which may have applied the write or changed the list meanwhile.
+   */
+  function writeFailed(err: unknown, message: string, undo: () => void) {
+    posthog.captureException(err);
+    undo();
+    setToast({ message, variant: "warning" });
+    // The resync usually fails for the same reason the write did. The undone
+    // list and the message already stand, so that failure needs nothing more.
+    fetchTodos().then(setTodos, () => undefined);
+  }
+
+  /** A new write replaces the last failure message; other toasts stay. */
+  function clearFailure() {
+    setToast((t) => (t?.variant === "warning" ? null : t));
+  }
+
+  function putBack(todo: Todo) {
+    setTodos((prev) =>
+      sortOpen([todo, ...prev.filter((t) => t.id !== todo.id)]),
+    );
   }
 
   async function addTodo() {
     const title = draftTitle.trim();
     if (!title) return;
     setDraftTitle("");
+    clearFailure();
     try {
       const todo = await createTodoApi({ title });
       setTodos((prev) => sortOpen([todo, ...prev]));
     } catch (err) {
-      posthog.captureException(err);
-      await reload();
+      // Text typed while the request was out stays; the message names this one.
+      writeFailed(err, `Couldn't add “${title}”.`, () =>
+        setDraftTitle((typed) => typed || title),
+      );
     }
   }
 
   /** Complete a todo, optimistically, and offer a one-tap Undo. */
   function completeWithUndo(todo: Todo) {
     setTodos((prev) => prev.filter((t) => t.id !== todo.id));
-    patchTodoApi(todo.id, { status: "done" }).catch(() => reload());
+    patchTodoApi(todo.id, { status: "done" }).catch((err: unknown) =>
+      writeFailed(err, `Couldn't complete “${todo.title}”.`, () =>
+        putBack(todo),
+      ),
+    );
     setToast({
       message: `Completed “${todo.title}”.`,
       variant: "info",
@@ -145,7 +175,11 @@ export default function TodoScreen() {
 
   function undoComplete(todo: Todo) {
     setTodos((prev) => sortOpen([{ ...todo, status: "open" }, ...prev]));
-    patchTodoApi(todo.id, { status: "open" }).catch(() => reload());
+    patchTodoApi(todo.id, { status: "open" }).catch((err: unknown) =>
+      writeFailed(err, `Couldn't reopen “${todo.title}”.`, () =>
+        setTodos((prev) => prev.filter((t) => t.id !== todo.id)),
+      ),
+    );
   }
 
   /** Resolve a chosen completion candidate to a todo and complete it. */
@@ -172,31 +206,37 @@ export default function TodoScreen() {
     completeWithUndo(todo);
   }
 
-  async function saveEdit(id: string, title: string, dueDate: string | null) {
-    setEditingId(null);
+  async function saveEdit(todo: Todo, title: string, dueDate: string | null) {
+    setEditing(null);
+    clearFailure();
     // Editing a draft is an explicit touch — settle it.
-    clearTimer(id);
-    dispatchDraft({ type: "confirm", id });
+    clearTimer(todo.id);
+    dispatchDraft({ type: "confirm", id: todo.id });
     setTodos((prev) =>
-      sortOpen(prev.map((t) => (t.id === id ? { ...t, title, dueDate } : t))),
+      sortOpen(prev.map((t) => (t.id === todo.id ? { ...t, title, dueDate } : t))),
     );
     try {
-      await patchTodoApi(id, { title, dueDate });
+      await patchTodoApi(todo.id, { title, dueDate });
       posthog.capture("todo_edited", { has_due_date: !!dueDate });
     } catch (err) {
-      posthog.captureException(err);
-      await reload();
+      writeFailed(err, `Couldn't save “${title}”.`, () => {
+        setTodos((prev) => sortOpen(prev.map((t) => (t.id === todo.id ? todo : t))));
+        // Reopen with what was typed, unless another editor is open by now.
+        setEditing((open) => open ?? { id: todo.id, title, dueDate });
+      });
     }
   }
 
-  async function remove(id: string) {
-    setEditingId(null);
-    setTodos((prev) => prev.filter((t) => t.id !== id));
+  async function remove(todo: Todo) {
+    setEditing(null);
+    clearFailure();
+    setTodos((prev) => prev.filter((t) => t.id !== todo.id));
     try {
-      await deleteTodoApi(id);
+      await deleteTodoApi(todo.id);
     } catch (err) {
-      posthog.captureException(err);
-      await reload();
+      writeFailed(err, `Couldn't delete “${todo.title}”.`, () =>
+        putBack(todo),
+      );
     }
   }
 
@@ -298,28 +338,29 @@ export default function TodoScreen() {
           <p className={styles.empty}>Nothing left to do.</p>
         ) : (
           todos.map((t) =>
-            editingId === t.id ? (
+            editing?.id === t.id ? (
               <EditRow
                 key={t.id}
                 todo={t}
-                onSave={(id, title, dueDate) => void saveEdit(id, title, dueDate)}
-                onDelete={(id) => void remove(id)}
-                onCancel={() => setEditingId(null)}
+                initial={editing}
+                onSave={(title, dueDate) => void saveEdit(t, title, dueDate)}
+                onDelete={() => void remove(t)}
+                onCancel={() => setEditing(null)}
               />
             ) : isDraft(draftState, t.id) ? (
               <DraftRow
                 key={t.id}
                 todo={t}
                 onKeep={() => keepDraft(t.id)}
-                onEdit={() => setEditingId(t.id)}
-                onDiscard={() => discardDraft(t.id)}
+                onEdit={() => setEditing(t)}
+                onDiscard={() => discardDraft(t)}
               />
             ) : (
               <TodoRow
                 key={t.id}
                 todo={t}
                 onComplete={() => completeWithUndo(t)}
-                onEdit={() => setEditingId(t.id)}
+                onEdit={() => setEditing(t)}
               />
             ),
           )
@@ -527,17 +568,19 @@ function DraftRow({
 
 function EditRow({
   todo,
+  initial,
   onSave,
   onDelete,
   onCancel,
 }: {
   todo: Todo;
-  onSave: (id: string, title: string, dueDate: string | null) => void;
-  onDelete: (id: string) => void;
+  initial: Editing;
+  onSave: (title: string, dueDate: string | null) => void;
+  onDelete: () => void;
   onCancel: () => void;
 }) {
-  const [title, setTitle] = useState(todo.title);
-  const [dueDate, setDueDate] = useState(todo.dueDate ?? "");
+  const [title, setTitle] = useState(initial.title);
+  const [dueDate, setDueDate] = useState(initial.dueDate ?? "");
   return (
     <div className={styles.edit}>
       {todo.sourceTranscript && (
@@ -560,14 +603,14 @@ function EditRow({
       <div className={styles.editActions}>
         <button
           className={styles.btnPrimary}
-          onClick={() => onSave(todo.id, title.trim() || todo.title, dueDate || null)}
+          onClick={() => onSave(title.trim() || todo.title, dueDate || null)}
         >
           Save
         </button>
         <button className={styles.btn} onClick={onCancel}>
           Cancel
         </button>
-        <button className={styles.btnDanger} onClick={() => onDelete(todo.id)}>
+        <button className={styles.btnDanger} onClick={onDelete}>
           Delete
         </button>
       </div>
