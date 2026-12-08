@@ -190,12 +190,14 @@
 }
 
 .btnPrimary {
+  composes: btn;
   background: var(--brand);
   color: var(--brand-fg);
   border-color: var(--brand);
 }
 
 .btnDanger {
+  composes: btn;
   color: var(--danger);
   border-color: var(--danger);
   margin-left: auto;
