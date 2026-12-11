@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import posthog from "posthog-js";
 import { useEffect, useState } from "react";
 import { parseTodayResponse, type TodayResponse } from "@/lib/parse-api";
 import { formatDue } from "@/lib/date";
@@ -18,10 +19,6 @@ export default function TodayScreen() {
   const [data, setData] = useState<TodayResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function reload() {
-    setData(await readToday());
-  }
-
   useEffect(() => {
     readToday()
       .then(setData)
@@ -30,12 +27,14 @@ export default function TodayScreen() {
 
   async function act(path: string, init?: RequestInit) {
     setError(null);
-    const res = await fetch(path, init);
-    if (!res.ok) {
+    try {
+      const res = await fetch(path, init);
+      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      setData(await readToday());
+    } catch (err) {
+      posthog.captureException(err);
       setError("That tap did not apply.");
-      return;
     }
-    await reload();
   }
 
   return (
