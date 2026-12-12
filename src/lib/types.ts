@@ -49,6 +49,8 @@ export interface Todo {
   sourceLink: string | null;
   /** Sender and one-line reason for an email todo. Null for other sources. */
   sourceDetail: string | null;
+  /** Https address of the email in its mail app. Null for other sources and Outlook. */
+  sourceUrl: string | null;
   /** Set only for a chore that comes back on a schedule. */
   recurrence: Recurrence | null;
   createdAt: string;

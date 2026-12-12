@@ -24,6 +24,7 @@ interface InboxItem {
   sender: string | null;
   subject: string | null;
   why: string | null;
+  link: string | null;
   updatedAt: string;
 }
 
@@ -36,6 +37,17 @@ interface StatusPatch {
 
 function emailLink(dedupeKey: string): string {
   return `${EMAIL_LINK_PREFIX}${dedupeKey}`;
+}
+
+/** Only an https address is kept; anything else cannot become a link. */
+function httpsUrl(value: string | null): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 export function dedupeKeyFromLink(link: string): string | null {
@@ -126,6 +138,7 @@ interface ItemRow {
   sender: string | null;
   subject: string | null;
   why: string | null;
+  link: string | null;
   updated_at: string;
 }
 
@@ -143,6 +156,7 @@ function toItem(row: ItemRow): InboxItem {
     sender: row.sender,
     subject: row.subject,
     why: row.why,
+    link: row.link,
     updatedAt: asTime(row.updated_at) ?? "",
   };
 }
@@ -156,6 +170,7 @@ const ITEM_COLS = `
   sender,
   subject,
   why,
+  link,
   updated_at::text AS updated_at
 `;
 
@@ -255,6 +270,19 @@ export async function writeGroupedUndo(
   return { written: true, reason: "written" };
 }
 
+/**
+ * Mark every copy of an email that has an open todo, so inbox-zero lists it
+ * under In todos. Called only after the todo row exists. It never touches
+ * status, so a done copy keeps its place and stays archived.
+ */
+async function stampGroup(inbox: Queryable, dedupeKey: string): Promise<void> {
+  await inbox.query(
+    `UPDATE items SET todo_at = now()
+     WHERE dedupe_key = $1 AND todo_at IS NULL AND status <> 'done'`,
+    [dedupeKey],
+  );
+}
+
 export interface EmailSyncResult {
   created: number;
   closed: number;
@@ -276,6 +304,7 @@ export async function syncEmail(
     const link = emailLink(group.dedupeKey);
     const title = emailTitle(group);
     const detail = emailDetail(group);
+    const sourceUrl = httpsUrl(group.link);
     const existing = await findBySourceLink(db, "email", link);
     if (!existing) {
       await createTodo(db, {
@@ -283,8 +312,10 @@ export async function syncEmail(
         source: "email",
         sourceLink: link,
         sourceDetail: detail,
+        sourceUrl,
       });
       created += 1;
+      await stampGroup(inbox, group.dedupeKey);
       continue;
     }
     if (existing.status === "done") {
@@ -294,10 +325,12 @@ export async function syncEmail(
     if (
       existing.title !== title ||
       existing.sourceDetail !== detail ||
+      existing.sourceUrl !== sourceUrl ||
       existing.status === "done"
     ) {
-      await updateTodo(db, existing.id, { title, sourceDetail: detail });
+      await updateTodo(db, existing.id, { title, sourceDetail: detail, sourceUrl });
     }
+    await stampGroup(inbox, group.dedupeKey);
   }
 
   const linked = await listBySource(db, "email");

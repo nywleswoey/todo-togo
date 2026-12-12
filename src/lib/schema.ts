@@ -63,6 +63,12 @@ ALTER TABLE todos ADD COLUMN IF NOT EXISTS source_link text;
 -- Sender and the one-line reason for an email todo. Never a message body.
 ALTER TABLE todos ADD COLUMN IF NOT EXISTS source_detail text;
 
+-- Where to open an email todo's message. Https only, and null for Outlook items.
+ALTER TABLE todos ADD COLUMN IF NOT EXISTS source_url text;
+ALTER TABLE todos DROP CONSTRAINT IF EXISTS todos_source_url_check;
+ALTER TABLE todos ADD CONSTRAINT todos_source_url_check
+  CHECK (source_url IS NULL OR source_url LIKE 'https://%');
+
 -- A chore's schedule. Null together means the todo does not repeat.
 -- weekday is 0=Sunday .. 6=Saturday. day is the day of the month.
 ALTER TABLE todos ADD COLUMN IF NOT EXISTS recurrence_freq text;

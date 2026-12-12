@@ -30,6 +30,8 @@ async function itemsDb(): Promise<PGlite> {
       subject text,
       why text,
       body text,
+      link text,
+      todo_at timestamptz,
       updated_at timestamptz NOT NULL DEFAULT now()
     )
   `);
@@ -269,4 +271,106 @@ test("accepting a mark-done proposal closes the email too, and a failed write ke
   expect(rows.map((row) => row.status)).toEqual(["done"]);
   await syncEmail(todos, inbox, NOW);
   expect(await listOpen(todos)).toHaveLength(0);
+});
+
+/**
+ * Intent: the task goal. todo-togo marks each email it holds a todo for, so
+ * inbox-zero can clear it, and links the todo to its email.
+ */
+
+async function stamps(inbox: PGlite, key: string): Promise<(string | null)[]> {
+  const { rows } = await inbox.query<{ stamped: boolean; status: string }>(
+    `SELECT todo_at IS NOT NULL AS stamped, status FROM items
+     WHERE dedupe_key = $1 ORDER BY id`,
+    [key],
+  );
+  return rows.map((row) => (row.stamped ? row.status : null));
+}
+
+test("every copy of an email is stamped once its todo exists, and statuses stay", async () => {
+  const todos = await makeTestDb();
+  const inbox = await itemsDb();
+  await inbox.query(
+    `INSERT INTO items (dedupe_key, status, subject, updated_at)
+     VALUES ('m1', 'open', 'One', '2026-12-01T00:00:00Z'),
+            ('m1', 'open', 'One older', '2026-11-01T00:00:00Z'),
+            ('m2', 'open', 'Two', '2026-12-01T00:00:00Z')`,
+  );
+  await syncEmail(todos, inbox, NOW);
+  expect(await stamps(inbox, "m1")).toEqual(["open", "open"]);
+  expect(await stamps(inbox, "m2")).toEqual(["open"]);
+  expect(await listOpen(todos)).toHaveLength(2);
+});
+
+test("a new sibling copy of a stamped group is stamped, and a done copy is not touched", async () => {
+  const todos = await makeTestDb();
+  const inbox = await itemsDb();
+  await inbox.query(
+    `INSERT INTO items (dedupe_key, status, subject) VALUES ('m1', 'open', 'One')`,
+  );
+  await syncEmail(todos, inbox, NOW);
+  await inbox.query(
+    `INSERT INTO items (dedupe_key, status, subject) VALUES ('m1', 'open', 'One again'), ('m1', 'done', 'One archived')`,
+  );
+  await syncEmail(todos, inbox, NOW);
+  expect(await stamps(inbox, "m1")).toEqual(["open", "open", null]);
+});
+
+test("a group that is done is never stamped and gets no todo", async () => {
+  const todos = await makeTestDb();
+  const inbox = await itemsDb();
+  await inbox.query(
+    `INSERT INTO items (dedupe_key, status, subject) VALUES ('gone', 'done', 'Gone')`,
+  );
+  await syncEmail(todos, inbox, NOW);
+  expect(await stamps(inbox, "gone")).toEqual([null]);
+  expect(await listOpen(todos)).toHaveLength(0);
+});
+
+test("a deleted email todo comes back and its email stays stamped", async () => {
+  const todos = await makeTestDb();
+  const inbox = await itemsDb();
+  await inbox.query(
+    `INSERT INTO items (dedupe_key, status, subject) VALUES ('m1', 'open', 'One')`,
+  );
+  await syncEmail(todos, inbox, NOW);
+  await todos.query(`DELETE FROM todos`);
+  const again = await syncEmail(todos, inbox, NOW);
+  expect(again.created).toBe(1);
+  expect(await stamps(inbox, "m1")).toEqual(["open"]);
+});
+
+test("only an https email link is stored on the todo", async () => {
+  const todos = await makeTestDb();
+  const inbox = await itemsDb();
+  await inbox.query(
+    `INSERT INTO items (dedupe_key, status, subject, link) VALUES
+       ('g', 'open', 'Gmail', 'https://mail.google.com/mail/u/0/#inbox/abc'),
+       ('h', 'open', 'Plain http', 'http://mail.example.com/x'),
+       ('j', 'open', 'Script', 'javascript:alert(1)'),
+       ('o', 'open', 'Outlook', NULL)`,
+  );
+  await syncEmail(todos, inbox, NOW);
+  const bySubject = new Map(
+    (await listOpen(todos)).map((todo) => [todo.title, todo.sourceUrl]),
+  );
+  expect(bySubject.get("Gmail")).toBe("https://mail.google.com/mail/u/0/#inbox/abc");
+  expect(bySubject.get("Plain http")).toBeNull();
+  expect(bySubject.get("Script")).toBeNull();
+  expect(bySubject.get("Outlook")).toBeNull();
+  await expect(
+    todos.query(`UPDATE todos SET source_url = 'http://x' WHERE title = 'Gmail'`),
+  ).rejects.toThrow();
+});
+
+test("a link that arrives after the todo was made is added on the next sync", async () => {
+  const todos = await makeTestDb();
+  const inbox = await itemsDb();
+  await inbox.query(
+    `INSERT INTO items (dedupe_key, status, subject) VALUES ('m1', 'open', 'One')`,
+  );
+  await syncEmail(todos, inbox, NOW);
+  await inbox.query(`UPDATE items SET link = 'https://mail.google.com/a'`);
+  await syncEmail(todos, inbox, NOW);
+  expect((await listOpen(todos))[0].sourceUrl).toBe("https://mail.google.com/a");
 });

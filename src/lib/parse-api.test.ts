@@ -15,6 +15,7 @@ const todo = {
   source: "chore",
   sourceLink: "chore:water plants",
   sourceDetail: null,
+  sourceUrl: null,
   recurrence: { freq: "weekly", weekday: 2 },
   createdAt: "2026-12-01T00:00:00.000Z",
   updatedAt: "2026-12-01T00:00:00.000Z",

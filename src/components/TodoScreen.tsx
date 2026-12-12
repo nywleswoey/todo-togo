@@ -199,6 +199,7 @@ export default function TodoScreen() {
         source: "tap",
         sourceLink: null,
         sourceDetail: null,
+        sourceUrl: null,
         recurrence: null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -444,6 +445,16 @@ function TodoRow({
         )}
         <DueBadge todo={todo} />
       </button>
+      {todo.sourceUrl && (
+        <a
+          className={styles.openEmail}
+          href={todo.sourceUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Open email
+        </a>
+      )}
     </div>
   );
 }

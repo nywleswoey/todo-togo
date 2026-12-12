@@ -238,3 +238,10 @@
   transform: scale(0.94);
 }
 
+
+.openEmail {
+  flex: 0 0 auto;
+  font-size: 13px;
+  color: var(--muted);
+  text-decoration: underline;
+}

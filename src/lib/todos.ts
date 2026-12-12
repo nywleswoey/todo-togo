@@ -20,6 +20,7 @@ const COLS = `
   source,
   source_link,
   source_detail,
+  source_url,
   recurrence_freq,
   recurrence_weekday,
   recurrence_month,
@@ -40,6 +41,7 @@ interface Row {
   source: TodoSource;
   source_link: string | null;
   source_detail: string | null;
+  source_url: string | null;
   recurrence_freq: Recurrence["freq"] | null;
   recurrence_weekday: number | null;
   recurrence_month: number | null;
@@ -111,6 +113,7 @@ function toTodo(row: Row): Todo {
     source: row.source,
     sourceLink: row.source_link,
     sourceDetail: row.source_detail,
+    sourceUrl: row.source_url,
     recurrence: recurrenceFrom(row),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -172,6 +175,7 @@ export interface CreateTodoInput {
   source?: TodoSource;
   sourceLink?: string | null;
   sourceDetail?: string | null;
+  sourceUrl?: string | null;
   recurrence?: Recurrence | null;
 }
 
@@ -186,13 +190,13 @@ export async function createTodo(
     `INSERT INTO todos (
        id, title, due_date, source_transcript,
        priority, time_of_day, snoozed_until, source, source_link,
-       source_detail, recurrence_freq, recurrence_weekday,
+       source_detail, source_url, recurrence_freq, recurrence_weekday,
        recurrence_month, recurrence_day
      )
      VALUES (
        COALESCE($1, gen_random_uuid()), $2, $3, $4,
        COALESCE($5, 'normal'), $6, $7, $8, $9,
-       $10, $11, $12, $13, $14
+       $10, $11, $12, $13, $14, $15
      )
      RETURNING ${COLS}`,
     [
@@ -206,6 +210,7 @@ export async function createTodo(
       source,
       blankToNull(input.sourceLink),
       blankToNull(input.sourceDetail),
+      blankToNull(input.sourceUrl),
       recurrence.freq,
       recurrence.weekday,
       recurrence.month,
@@ -244,6 +249,7 @@ export interface UpdateTodoInput {
   timeOfDay?: string | null;
   snoozedUntil?: string | null;
   sourceDetail?: string | null;
+  sourceUrl?: string | null;
 }
 
 /** Patch the provided fields. Priority stays on setPriority. */
@@ -273,6 +279,10 @@ export async function updateTodo(
   if (input.sourceDetail !== undefined) {
     params.push(blankToNull(input.sourceDetail));
     sets.push(`source_detail = $${params.length}`);
+  }
+  if (input.sourceUrl !== undefined) {
+    params.push(blankToNull(input.sourceUrl));
+    sets.push(`source_url = $${params.length}`);
   }
   if (sets.length === 0) return getTodo(db, id);
   params.push(id);
