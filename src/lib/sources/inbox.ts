@@ -333,7 +333,8 @@ export async function syncEmail(
     ) {
       await updateTodo(db, existing.id, { title, sourceDetail: detail, sourceUrl });
     }
-    // An archived todo (dropped by a merge) shows nothing, so its email stays put.
+    // An archived todo (dropped by a merge) stamps no copy that is not stamped yet.
+    // A stamp already written stays; undoing it would be a new inbox-zero write.
     if (existing.status !== "archived") await stampGroup(inbox, group.dedupeKey);
   }
 

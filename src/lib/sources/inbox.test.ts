@@ -387,7 +387,7 @@ test("a newer Outlook copy does not hide an older Gmail copy's link", async () =
   expect((await listOpen(todos))[0].sourceUrl).toBe("https://mail.google.com/a");
 });
 
-test("an archived email todo leaves its email unstamped", async () => {
+test("an archived email todo stamps no copy that is not stamped yet", async () => {
   const todos = await makeTestDb();
   const inbox = await itemsDb();
   await inbox.query(
