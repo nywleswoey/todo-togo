@@ -374,3 +374,39 @@ test("a link that arrives after the todo was made is added on the next sync", as
   await syncEmail(todos, inbox, NOW);
   expect((await listOpen(todos))[0].sourceUrl).toBe("https://mail.google.com/a");
 });
+
+test("a newer Outlook copy does not hide an older Gmail copy's link", async () => {
+  const todos = await makeTestDb();
+  const inbox = await itemsDb();
+  await inbox.query(
+    `INSERT INTO items (dedupe_key, status, subject, link, updated_at) VALUES
+       ('m1', 'open', 'One', 'https://mail.google.com/a', '2026-12-01T00:00:00Z'),
+       ('m1', 'open', 'One', '', '2026-12-02T00:00:00Z')`,
+  );
+  await syncEmail(todos, inbox, NOW);
+  expect((await listOpen(todos))[0].sourceUrl).toBe("https://mail.google.com/a");
+});
+
+test("an archived email todo leaves its email unstamped", async () => {
+  const todos = await makeTestDb();
+  const inbox = await itemsDb();
+  await inbox.query(
+    `INSERT INTO items (dedupe_key, status, subject) VALUES ('m1', 'open', 'One')`,
+  );
+  await syncEmail(todos, inbox, NOW);
+  await todos.query(`UPDATE todos SET status = 'archived'`);
+  await inbox.query(`UPDATE items SET todo_at = NULL`);
+  await syncEmail(todos, inbox, NOW);
+  expect(await stamps(inbox, "m1")).toEqual([null]);
+});
+
+test("a todo that cannot be created leaves the email unstamped", async () => {
+  const todos = await makeTestDb();
+  const inbox = await itemsDb();
+  await inbox.query(
+    `INSERT INTO items (dedupe_key, status, subject) VALUES ('m1', 'open', 'One')`,
+  );
+  await todos.query(`ALTER TABLE todos ADD CONSTRAINT no_email CHECK (source <> 'email')`);
+  await expect(syncEmail(todos, inbox, NOW)).rejects.toThrow();
+  expect(await stamps(inbox, "m1")).toEqual([null]);
+});

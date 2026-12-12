@@ -96,6 +96,9 @@ function groupItems(rows: InboxItem[]): InboxItem[] {
     merged.push({
       ...rep,
       dedupeKey: key,
+      // A newer Outlook copy must not hide a Gmail copy's link.
+      link:
+        [rep, ...members].find((member) => member.link !== null)?.link ?? null,
       ...mergeItemStatus(members),
     });
   }
@@ -156,7 +159,7 @@ function toItem(row: ItemRow): InboxItem {
     sender: row.sender,
     subject: row.subject,
     why: row.why,
-    link: row.link,
+    link: httpsUrl(row.link),
     updatedAt: asTime(row.updated_at) ?? "",
   };
 }
@@ -304,7 +307,7 @@ export async function syncEmail(
     const link = emailLink(group.dedupeKey);
     const title = emailTitle(group);
     const detail = emailDetail(group);
-    const sourceUrl = httpsUrl(group.link);
+    const sourceUrl = group.link;
     const existing = await findBySourceLink(db, "email", link);
     if (!existing) {
       await createTodo(db, {
@@ -330,7 +333,8 @@ export async function syncEmail(
     ) {
       await updateTodo(db, existing.id, { title, sourceDetail: detail, sourceUrl });
     }
-    await stampGroup(inbox, group.dedupeKey);
+    // An archived todo (dropped by a merge) shows nothing, so its email stays put.
+    if (existing.status !== "archived") await stampGroup(inbox, group.dedupeKey);
   }
 
   const linked = await listBySource(db, "email");
