@@ -86,6 +86,7 @@ function parseTodo(value: unknown): Todo {
     source: oneOf(t.source, TODO_SOURCES, "todo source"),
     sourceLink: strOrNull(t.sourceLink, "todo sourceLink"),
     sourceDetail: strOrNull(t.sourceDetail, "todo sourceDetail"),
+    sourceUrl: strOrNull(t.sourceUrl, "todo sourceUrl"),
     recurrence: parseRecurrence(t.recurrence),
     createdAt: str(t.createdAt, "todo createdAt"),
     updatedAt: str(t.updatedAt, "todo updatedAt"),
