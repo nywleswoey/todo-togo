@@ -33,7 +33,7 @@ function send(key: string, title: string, dueDate: string, authorization?: strin
   );
 }
 
-test("only the exact configured key writes: every header shape against every secret state", async () => {
+test("only the exact configured key writes: checked over these header shapes against every secret state", async () => {
   const secretStates = [undefined, "", "s3cret"];
   let n = 0;
   for (const secret of secretStates) {
@@ -48,6 +48,7 @@ test("only the exact configured key writes: every header shape against every sec
       "s3cret",
       "Bearer S3CRET",
       "Bearer s3cre",
+      "Bearer s3cretX",
     ]) {
       if (secret === undefined) delete process.env.CARD_BILLS_KEY;
       else process.env.CARD_BILLS_KEY = secret;
@@ -82,6 +83,8 @@ test("one todo per key, and a send never edits or reopens a todo that is not ope
   let run = 0;
   for (const seq of sequences(4)) {
     run += 1;
+    // Keeps every read at two rows or fewer, so run time grows linearly with the sequence count.
+    await db.query("DELETE FROM todos WHERE source = 'bill'");
     const keyA = `seq-${run}-a`;
     const keyB = `seq-${run}-b`;
     // What each key must look like, worked out from the rule alone.
@@ -117,4 +120,4 @@ test("one todo per key, and a send never edits or reopens a todo that is not ope
     }
   }
   expect(run).toBe(6 + 36 + 216 + 1296);
-}, 180_000);
+});
