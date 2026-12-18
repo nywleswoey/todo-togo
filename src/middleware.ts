@@ -5,7 +5,7 @@ import { captureEdgeException } from "@/lib/posthog-edge";
 /**
  * Gate every app route behind the PIN session. The matcher already excludes the
  * login page, the auth endpoint, and static assets. The sync job, the assistant
- * tick (which checks its own bearer) and the /ingest analytics proxy are
+ * tick and the card bills route (each checks its own bearer) and the /ingest analytics proxy are
  * exempted below. Everything else needs a valid session cookie: API paths get a
  * 401; page paths redirect to /login.
  *
@@ -33,7 +33,7 @@ const BEARER_GATED_PATHS = new Set([
 
 async function gate(req: NextRequest): Promise<NextResponse> {
   const { pathname } = req.nextUrl;
-  // The 15-minute job and the standalone tick have no PIN session. Each route
+  // The 15-minute job, the standalone tick and the card bills route have no PIN session. Each route
   // checks its own bearer and does nothing when that bearer is missing or wrong.
   if (BEARER_GATED_PATHS.has(pathname)) return NextResponse.next();
 

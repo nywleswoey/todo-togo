@@ -5,7 +5,7 @@ import { POST } from "./route";
 
 /**
  * Intent: the task goal. finance-manager files one dated todo per card bill
- * through this route, and a repeat never reopens a bill the captain finished.
+ * through this route, and a repeat never reopens a bill already marked done.
  */
 
 const KEY = "bills-secret";
@@ -103,7 +103,11 @@ test("a bill key does not collide with another source's link", async () => {
   const db = await makeTestDb();
   await createTodo(db, { title: "other", source: "chore", sourceLink: TRUST.key });
   expect((await post(TRUST)).status).toBe(201);
-  expect(await listBySource(db, "bill")).toHaveLength(1);
+  expect((await post({ ...TRUST, title: "Changed", dueDate: "2027-02-01" })).status).toBe(200);
+  expect(await listBySource(db, "bill")).toMatchObject([{ title: "Changed" }]);
+  expect(await listBySource(db, "chore")).toMatchObject([
+    { title: "other", dueDate: null },
+  ]);
 });
 
 test("a body without a key, a title or a real date answers 400", async () => {
