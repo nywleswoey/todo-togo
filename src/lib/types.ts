@@ -17,6 +17,7 @@ export const TODO_SOURCES = [
   "chore",
   "calendar",
   "claude",
+  "bill",
 ] as const;
 export type TodoSource = (typeof TODO_SOURCES)[number];
 

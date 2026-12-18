@@ -152,7 +152,7 @@ test("todos store priority, time, snooze, source and a link back", async () => {
      VALUES ('other', 'calendar', 'event-9')`,
   );
 
-  const sources = ["voice", "tap", "email", "chore", "calendar", "claude"] as const;
+  const sources = ["voice", "tap", "email", "chore", "calendar", "claude", "bill"] as const;
   for (const source of sources) {
     const row = await createTodo(db, {
       title: source,

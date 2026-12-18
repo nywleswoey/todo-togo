@@ -25,7 +25,11 @@ export async function middleware(req: NextRequest) {
   }
 }
 
-const BEARER_GATED_PATHS = new Set(["/api/sources/sync", "/api/assistant/tick"]);
+const BEARER_GATED_PATHS = new Set([
+  "/api/sources/sync",
+  "/api/assistant/tick",
+  "/api/bills",
+]);
 
 async function gate(req: NextRequest): Promise<NextResponse> {
   const { pathname } = req.nextUrl;

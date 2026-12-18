@@ -86,6 +86,13 @@ export const config = {
   get cronSecret() {
     return optional("CRON_SECRET", "");
   },
+  /**
+   * Bearer for POST /api/bills, the finance-manager job that files card bill
+   * todos. Empty writes nothing.
+   */
+  get cardBillsKey() {
+    return optional("CARD_BILLS_KEY", "");
+  },
   // The self-confirm delay is a client-side build-tune — see SELF_CONFIRM_MS in
   // src/lib/drafts.ts (NEXT_PUBLIC_SELF_CONFIRM_MS), not read on the server.
 };
