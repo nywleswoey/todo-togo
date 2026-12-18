@@ -347,3 +347,31 @@ export async function deleteTodo(db: Queryable, id: string): Promise<boolean> {
   );
   return rows.length > 0;
 }
+
+export type BillUpsert = "created" | "updated" | "unchanged";
+
+/**
+ * File one todo per bill key. A repeat changes the title and due date only
+ * while the todo is open, so a done bill is never reopened.
+ */
+export async function upsertBillTodo(
+  db: Queryable,
+  bill: { key: string; title: string; dueDate: string },
+): Promise<BillUpsert> {
+  const { rows } = await db.query<{ id: string }>(
+    `INSERT INTO todos (title, due_date, source, source_link)
+     VALUES ($1, $2, 'bill', $3)
+     ON CONFLICT (source, source_link) WHERE source_link IS NOT NULL DO NOTHING
+     RETURNING id`,
+    [bill.title, bill.dueDate, bill.key],
+  );
+  if (rows.length > 0) return "created";
+  const { rows: updated } = await db.query<{ id: string }>(
+    `UPDATE todos SET title = $1, due_date = $2, updated_at = now()
+     WHERE source = 'bill' AND source_link = $3 AND status = 'open'
+       AND (title, due_date) IS DISTINCT FROM ($1, $2::date)
+     RETURNING id`,
+    [bill.title, bill.dueDate, bill.key],
+  );
+  return updated.length > 0 ? "updated" : "unchanged";
+}

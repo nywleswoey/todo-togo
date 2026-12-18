@@ -56,7 +56,7 @@ ALTER TABLE todos ALTER COLUMN source SET DEFAULT 'tap';
 ALTER TABLE todos ALTER COLUMN source SET NOT NULL;
 ALTER TABLE todos DROP CONSTRAINT IF EXISTS todos_source_check;
 ALTER TABLE todos ADD CONSTRAINT todos_source_check
-  CHECK (source IN ('voice', 'tap', 'email', 'chore', 'calendar', 'claude'));
+  CHECK (source IN ('voice', 'tap', 'email', 'chore', 'calendar', 'claude', 'bill'));
 
 ALTER TABLE todos ADD COLUMN IF NOT EXISTS source_link text;
 
